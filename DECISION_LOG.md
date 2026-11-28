@@ -1180,6 +1180,59 @@
 
 **Verified:** Vitest 362/362, tsc, eslint and build pass. **The Director checked it in the running app (2026-11-28, C-13): „Radi“.**
 
+
+## DL-P040 — Review before a new enrolment is saved (SPEC registration-validation §C, A3)
+
+**Source:** SPEC registration-validation §C, approved 2026-11-27. The PLAN for step 3 was approved by the Director on 2026-11-28 („Da, počni“).
+
+**Decision:**
+- The enrolment form's button is now „Dalje — pregled“; nothing is saved there.
+- The review in the same window shows:
+  - the child, the date of birth, and the age on the first day;
+  - the program, institution, school year and start;
+  - the buyer on the invoice (name and address);
+  - what will be billed: the tuition from the price list with the sibling rank, and the one-time items with the reasons an item is not charged. For IDSS it also shows the proposed plan (instalments, first, total, last due);
+  - the age warning (DL-P038).
+- „Nazad na izmjenu“ returns to the form with the same data, and an age already confirmed stays confirmed. „Potvrđujem i spremam“ saves. An IDSS enrolment then opens the payment plan, as before.
+- **One definition (M-7):** `enrolmentReview` (src/features/families/enrolment-review.ts) only puts together `buildFamilyPricing`, `buildEnrolmentFeeInvoice` (the same function that issues the invoice) and `defaultIdssPlan`, with the new enrolment added to the family. A part that cannot be computed (no buyer, no price for the year) is shown in red; the rest still shows.
+- No migration, command or library (M-12).
+- „Dopuna podataka o djeci“ (many imported children at once) keeps its own table and gets no review. This was the proposal in the PLAN the Director approved.
+
+**Verified:**
+- Vitest 369/369 (`enrolment-review.test.ts`):
+  - a first IMH child with the full tuition and three one-time items;
+  - a younger sibling with the discounted tuition;
+  - an IDSS pupil with a plan of 10 instalments;
+  - a continuing child without the enrolment fee, and the reason;
+  - no buyer or address shown in red;
+  - a year without prices;
+  - the age warning.
+- tsc, eslint and build pass.
+
+**First check (Director's screenshot: „child … has two active enrolments in IDSS“):**
+- A child that already had an active IDSS enrolment for 2026/2027, the first test, saved, got a second one through „+ Upis“. The form did not check that clash; only the save did. The review computed the sibling ranks with both enrolments, and the pricing engine threw inside the screen.
+- Fixed:
+  - the form refuses a second active enrolment in the same institution and year while it is filled in (`activeClash`, the same rule as on saving), with the name of the existing program;
+  - the review catches any pricing error and shows it in red.
+- Vitest 370/370.
+
+**The Director checked it in the running app (2026-11-28, C-13): „Sve radi“.** The checks covered the review, „Nazad na izmjenu“ with the tick kept, saving, and a second IDSS enrolment refused in the form.
+
+
+## DL-P041 — „Ispisan“ and „Završen“ ask first
+
+**Source:** Director, 2026-11-28, during the check of DL-P040. He wanted to delete a test enrolment and was refused, correctly: it was Tarik's real IMH enrolment, already invoiced. The same enrolment then became „Završen“ with a single click on „→ Završen“. A final status cannot be undone in the app.
+
+**Decision:**
+- „→ Ispisan“ and „→ Završen“ open a confirmation first. It names the child, the program and the year. It says that the enrolment closes today, is not billed from the next month, and cannot be undone in the app. It also says that a test or wrong enrolment that is not invoiced is deleted with the bin icon.
+- Small fix: dates printed with an extra full stop („28.11.2026..“) in three places.
+
+**Data:** in the Director's trial database, Tarik's IMH Preschoolers 2026/2027 enrolment is now „Završen“ on 28.11.2026. It is demo data.
+
+**Restoring a closed enrolment:** asked whether the app needs it, the Director first answered „Da, dodaj“ and then „Ne, ostavi“. It is not built. The confirmation before closing is the protection.
+
+**Verified:** Vitest 370/370, tsc, eslint and build pass. **The Director checked it in the running app (2026-11-28, C-13): „Sve radi“** („→ Ispisan“ asks first; cancelled).
+
 ---
 
 *Commander v1.8.1 — IDSS123a Organisation*

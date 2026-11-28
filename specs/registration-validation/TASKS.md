@@ -17,3 +17,11 @@
 - [x] 4. tsc, eslint, Vitest, cargo test, build; DL-P031.
 - [ ] 5. Direktorova provjera u aplikaciji (C-13).
 - [ ] 6. Commit; push i PR uz Direktorovo odobrenje.
+
+# TASKS — korak 3: C (pregled prije spremanja novog upisa)
+
+- [x] 1. `enrolmentReview` (čista funkcija) i testovi.
+- [x] 2. Obrazac upisa: „Dalje — pregled“; prikaz pregleda; „Nazad na izmjenu“ / „Potvrđujem i spremam“.
+- [x] 3. tsc, eslint, Vitest, build; DL zapis.
+- [x] 4. Direktorova provjera u aplikaciji (C-13): „Sve radi“ (2026-11-28).
+- [ ] 5. Commit; push, PR i spajanje uz Direktorovo odobrenje.
