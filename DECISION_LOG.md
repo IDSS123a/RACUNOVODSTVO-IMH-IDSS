@@ -1168,6 +1168,18 @@
 
 **The Director checked it in the running app (2026-11-28, C-13): „Sve radi“**: a confirmed IDSS Preschoolers enrolment of a 3-year-old (in the audit log), and the warning in „Promijeni grupu“ for a 4-year-old.
 
+
+## DL-P039 — One „Nazad“ button, one step at a time
+
+**Source:** Director's screenshot of 2026-11-28. The family screen had two back buttons: „Nazad“ on top, back to where the operator came from, and ← next to the family name, back to the list of families. The Director chose „Jedno dugme Nazad“.
+
+**Decision:**
+- The ← next to the family name is removed. Only the „Nazad“ on top remains.
+- It goes one step at a time. On an open family it says **„Nazad na spisak porodica“** and opens the list. On the list it says „Nazad“ and returns to where the operator came from (home, the monthly flow, …).
+- A page registers its own step through `useBackStep` (src/features/shell/back-step.ts). Any later page with a step of its own uses the same button.
+
+**Verified:** Vitest 362/362, tsc, eslint and build pass. **The Director checked it in the running app (2026-11-28, C-13): „Radi“.**
+
 ---
 
 *Commander v1.8.1 — IDSS123a Organisation*
