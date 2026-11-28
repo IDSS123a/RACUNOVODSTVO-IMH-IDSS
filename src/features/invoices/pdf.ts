@@ -1,4 +1,5 @@
 import fontkit from '@pdf-lib/fontkit';
+import { replacementNote } from './correction';
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import { amountInWords } from '@/features/billing/amount-in-words';
 import { formatKM } from '@/features/billing/money';
@@ -238,6 +239,14 @@ function drawHeading(w: Writer, data: InvoicePdfData): void {
   buyerLines.forEach(([text, bold, size], i) => w.text(text, buyerX, { y: top - 13 - i * 12, size, bold, color: i === 0 ? MUTED : INK }));
   w.y = top - height - 10;
 
+  const replaces = replacementNote(invoice);
+  if (replaces) {
+    for (const line of wrapText(replaces, w.bold, 9, CONTENT_WIDTH)) {
+      w.text(line, MARGIN, { size: 9, bold: true });
+      w.y -= 12;
+    }
+    w.y -= 6;
+  }
   if (isCreditNote && invoice.reason) {
     for (const line of wrapText(`Razlog: ${invoice.reason}`, w.regular, 9, CONTENT_WIDTH)) {
       w.text(line, MARGIN, { size: 9 });

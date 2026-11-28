@@ -759,3 +759,21 @@ pub fn resolve_import_finding(state: State<'_, AppStore>, finding_id: String, no
         repo::audit(tx, "RESOLVE", "import_finding", &finding_id, &category)
     })
 }
+
+/// „Ispravi fakturu“ (specs/correct-invoice): credit note + corrected invoice in one transaction; audit-logged with the
+/// three numbers and the reason, without personal data (BR-22).
+#[tauri::command]
+pub fn correct_invoice(state: State<'_, AppStore>, draft: crate::corrections::CorrectionDraft) -> AppResult<crate::corrections::IssuedCorrection> {
+    let store = state.get()?;
+    store.write(|tx| {
+        let done = crate::corrections::correct_invoice(tx, &draft)?;
+        repo::audit(
+            tx,
+            "INVOICE_CORRECTED",
+            "invoice",
+            &draft.original_id,
+            &format!("{} → {} ({})", done.credit_note_number, done.invoice_number, draft.reason.trim()),
+        )?;
+        Ok(done)
+    })
+}

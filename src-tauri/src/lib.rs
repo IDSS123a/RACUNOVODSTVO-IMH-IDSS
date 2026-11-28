@@ -5,6 +5,7 @@
 
 mod audit;
 mod commands;
+mod corrections;
 mod credit_notes;
 mod crypto;
 mod error;
@@ -65,6 +66,7 @@ pub fn run() {
             commands::change_enrolment_group,
             commands::confirm_enrolment_age,
             commands::complete_family_address,
+            commands::correct_invoice,
             commands::confirm_not_duplicate,
             commands::save_family,
             commands::save_child,

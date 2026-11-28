@@ -22,6 +22,7 @@ import { InvoicePrepaymentUses, ReceiptButton } from './PrepaymentActions';
 import { PrepaymentOffer } from './PrepaymentOffer';
 import { PayerRelationInput } from './PayerRelationInput';
 import { CreditNotePanel } from './CreditNotePanel';
+import { CorrectInvoicePanel } from './CorrectInvoicePanel';
 import { TemplateText } from './TemplateText';
 import { PARENT_RELATION, PAYMENT_PURPOSE_TEMPLATES, PAYMENT_REFERENCE_TEMPLATES, REVERSAL_REASON_TEMPLATES, relationForPayer } from '../text-templates';
 import { MONTH_NAME } from '../types';
@@ -88,6 +89,7 @@ function InvoiceBody({ invoiceId, onChanged, onShowPdf, readOnly }: { invoiceId:
       saved={saved}
       readOnly={readOnly}
       onShowPdf={() => onShowPdf(invoiceId)}
+      onOpenPdf={onShowPdf}
       onPaid={(message) => {
         setSaved(message ?? null);
         detail.reload();
@@ -164,18 +166,22 @@ function InvoiceContent({
   saved,
   onPaid,
   onShowPdf,
+  onOpenPdf,
   readOnly,
 }: {
   detail: InvoiceDetail;
   saved: string | null;
   onPaid: (message?: string) => void;
   onShowPdf: () => void;
+  /** The PDF of another invoice: the corrected one, right after „Ispravi fakturu“. */
+  onOpenPdf: (invoiceId: string) => void;
   readOnly: boolean;
 }): React.JSX.Element {
   const { invoice, lines, payments, creditNotes } = detail;
   // Effective balance from the backend: reversed payments and moved credit are already accounted for.
   const summary = invoiceBalance(invoice);
   const [showCreditNote, setShowCreditNote] = useState(false);
+  const [showCorrection, setShowCorrection] = useState(false);
   const isCreditNote = invoice.kind === 'CREDIT_NOTE';
   const canCredit = !readOnly && !isCreditNote && invoice.status === 'ISSUED' && summary.net > 0;
   const canPay = !readOnly && !isCreditNote && invoice.status === 'ISSUED';
@@ -267,7 +273,12 @@ function InvoiceContent({
               <FileTextIcon aria-hidden /> {parentPaid > 0 ? 'Obavijest o neplaćenom ostatku…' : 'Obavijest o neplaćenom računu…'}
             </Button>
           )}
-          {canCredit && !showCreditNote && (
+          {canCredit && !showCreditNote && !showCorrection && (
+            <Button variant="outline" onClick={() => setShowCorrection(true)}>
+              Ispravi fakturu…
+            </Button>
+          )}
+          {canCredit && !showCreditNote && !showCorrection && (
             <Button variant="outline" onClick={() => setShowCreditNote(true)}>
               Knjižno odobrenje (storno)…
             </Button>
@@ -327,7 +338,24 @@ function InvoiceContent({
         <p className="text-sm text-muted-foreground">Ručni račun · osnov: {invoice.reason}</p>
       )}
 
+      {invoice.correctsNumber && (
+        <p className="text-sm text-muted-foreground">
+          Zamjenjuje fakturu {invoice.correctsNumber}
+          {invoice.correctsCreditNumber ? ` (knjižno odobrenje ${invoice.correctsCreditNumber})` : ''}.
+        </p>
+      )}
+      {invoice.correctedByNumber && <p className="text-sm font-medium">Ispravljena — zamijenjena fakturom {invoice.correctedByNumber}.</p>}
       {showCreditNote && <CreditNotePanel detail={detail} onCancel={() => setShowCreditNote(false)} onIssued={() => onPaid()} />}
+      {showCorrection && (
+        <CorrectInvoicePanel
+          detail={detail}
+          onCancel={() => setShowCorrection(false)}
+          onCorrected={(newId) => {
+            onPaid('Faktura je ispravljena: stara je stornirana, a ispravljena je izdata s novim brojem.');
+            onOpenPdf(newId);
+          }}
+        />
+      )}
 
       {!isCreditNote && (
         <div className="grid gap-1 text-sm">

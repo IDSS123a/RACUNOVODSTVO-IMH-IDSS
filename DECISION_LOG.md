@@ -1330,3 +1330,53 @@ All split addresses are canonical.
 - Migration 018 was applied to a copy of the real database without errors.
 
 **C-13:** the Director checked it in the app on 2026-11-28: „Sve radi“.
+
+## DL-P044 — „Ispravi fakturu“ in one step (M8)
+
+**Source:** DEFINICIJA-APLIKACIJE M8 (Director, 2026-11-21). specs/correct-invoice/SPEC.md was approved with P1–P4 (Director, 2026-11-28: „Da, odobravam“).
+
+**Decision:**
+- An issued invoice has the button „Ispravi fakturu…“, next to „Knjižno odobrenje (storno)…“.
+  - It opens a copy of the invoice: buyer, address, dates, basis and lines.
+  - The operator edits the copy, types the reason, and clicks „Dalje — pregled“. The review shows the old and the corrected invoice side by side, the list of changes, and what will happen.
+  - „Potvrđujem i izdajem“ issues everything at once; then the PDF of the corrected invoice opens.
+- **One transaction** (`src-tauri/src/corrections.rs`, command `correct_invoice`):
+  - a credit note for everything still left on every line, so a partly credited invoice is credited to the end;
+  - the corrected invoice with a new number, through every check of a new invoice (`issue_invoice`);
+  - the IDSS plan instalments of the original move to the corrected invoice;
+  - `corrects_invoice_id` (migration 019, unique);
+  - P3: the payment transfer.
+
+  If anything fails, nothing is issued (test).
+- **P1, what may change:**
+  - Free to change: buyer, address, issue and due dates, basis, and lines outside the price list (name, quantity, price, unit). New lines may be added, on monthly and manual invoices only.
+  - A price-list line is kept exactly as issued or removed. The backend refuses any other amount, also outside the form.
+  - **„Preračunaj po cjenovniku“** (monthly IMH and IDSS invoices only) computes the price-list lines again with the code of step B (`prepareMonth` for one family, as if the corrected invoice did not exist). The backend then takes them as computed (`repriced`), as for every issued invoice.
+  - Child, institution, kind and month never change.
+  - An enrolment-fee invoice has no repricing: it is credited and issued again in its step.
+- **P2:** the PDF and DOCX of the corrected invoice say „Ova faktura zamjenjuje fakturu IMH-123/26 (knjižno odobrenje IMH-KO-004/26).“ (`replacementNote`, one text). The invoice dialog shows „Zamjenjuje fakturu …“ on the new invoice, and „Ispravljena — zamijenjena fakturom …“ on the old one.
+- **P3:** „Prenesi uplate na ispravljenu fakturu“ is ticked by default.
+  - The money paid on the original (its excess after the credit note, the child's prepayment, DL-P035) is applied to the corrected invoice, up to its total. Any rest stays the child's prepayment.
+  - The PDF then shows it as „Umanjeno za primljenu pretplatu“.
+  - Without the tick, the money stays the child's prepayment, applied later by a click.
+- **P4:** a corrected invoice can be corrected again with the same button.
+- Audit: `INVOICE_CORRECTED` records the credit-note number, the new invoice number and the reason, without personal data.
+- „Uputstvo za rad“: the lesson „Storno“ has two new steps.
+- **Migration 019 is fixed:** the running dev app applied it to the trial database during the work (L-S3-11). It is never edited; any change needs a new migration.
+
+**Verified:**
+- cargo test 91/91, including 5 new tests:
+  - one step with the payment transfer;
+  - without the tick;
+  - a partly credited invoice, corrected again;
+  - refusals leave nothing issued;
+  - the price-list amount guard, repricing, and the plan instalment moved.
+- Vitest 406/406, including 7 new tests; tsc, eslint and build pass.
+
+**C-13 finding (2026-11-28, „neda mi da spasim stavku“):** a line added to a monthly IDSS invoice was refused by the backend, because every service outside the price list needs a basis, and the field „Osnov“ was not shown.
+- Fixed: „Osnov“ is now shown whenever a line outside the price list is kept (`needsBasis`), and the form says what is missing before the review. A missing unit is also said in the form.
+- A refusal of the backend now stays written in red on the review, not only in a short message.
+
+- Second finding (2026-11-28, „opet neda mi da unesem“): the basis had been typed into „Razlog ispravke“. Fixed: the field „Osnov usluge van cjenovnika (štampa se na fakturi)“ now sits right under the lines, with an example, a red frame when empty, and a note that it is not the reason of the correction.
+
+**C-13:** the Director checked it in the app on 2026-11-28: „Sve radi“.

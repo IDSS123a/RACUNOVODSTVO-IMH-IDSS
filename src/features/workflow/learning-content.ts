@@ -81,9 +81,11 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
   {
     id: 'storno',
     title: 'Storno',
-    summary: 'Ništa se ne briše: račun se umanjuje knjižnim odobrenjem, uplata protuknjiženjem.',
+    summary: 'Ništa se ne briše: ispravka fakture, knjižno odobrenje i storno uplate.',
     steps: [
       { text: 'Pogrešan ili otkazan račun: na računu „Knjižno odobrenje (storno)…“ izdaje knjižno odobrenje za cijeli iznos ili za pojedine stavke.', labels: ['Knjižno odobrenje (storno)…'] },
+      { text: 'Pogrešan kupac, adresa, datum ili stavka: na računu „Ispravi fakturu…“ otvara kopiju fakture. Izmijenite šta treba, upišite razlog, pa „Dalje — pregled“ i „Potvrđujem i izdajem“. Aplikacija u jednom koraku izdaje knjižno odobrenje za staru i ispravljenu fakturu s novim brojem.', labels: ['Ispravi fakturu…', 'Dalje — pregled', 'Potvrđujem i izdajem'] },
+      { text: 'Stavka po cjenovniku se ne prepravlja ručno: zadržite je ili uklonite. Ako je iznos pogrešan, prvo ispravite cjenovnik, upis ili plan, pa kliknite „Preračunaj po cjenovniku“. Kvačica „Prenesi uplate na ispravljenu fakturu“ prenosi već uplaćeno.', labels: ['Preračunaj po cjenovniku', 'Prenesi uplate na ispravljenu fakturu'] },
       { text: 'Pogrešna uplata: pored uplate „Storno uplate“, uz razlog. Uplata ostaje vidljiva, precrtana.', labels: ['Storno uplate'] },
       { text: 'Svaki storno je zapisan u „Dnevnik izmjena“.', labels: ['Dnevnik izmjena'] },
     ],

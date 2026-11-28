@@ -12,7 +12,7 @@ import { buildImhMonthlyInvoices, InvoiceError, monthBounds, schoolYearOfMonth, 
 import { countsAsMonthlyBilled } from './manual';
 import { familyPreview, type PreviewInvoice } from './monthly';
 import { buildIdssMonthlyInvoices, defaultIdssPlan, type PaymentPlan } from './plans';
-import { issueInvoices, listBilledOneTime, listInvoices, listPaymentPlans, savePaymentPlan, type InvoiceDraftPayload } from './repository';
+import { issueInvoices, listBilledOneTime, listInvoices, listPaymentPlans, savePaymentPlan, type InvoiceDetail, type InvoiceDraftPayload } from './repository';
 import type { BillingMonth } from './types';
 
 /**
@@ -55,7 +55,12 @@ export interface PlanProposal {
  * the board decided, and the one-time items of the enrolment not billed yet.
  * Board decisions: none are recorded yet (decision register arrives with Sprint 04), so the list is empty.
  */
-export async function prepareMonth(month: BillingMonth, issueDate: string): Promise<Result<MonthlyPreview>> {
+export async function prepareMonth(
+  month: BillingMonth,
+  issueDate: string,
+  /** „Preračunaj po cjenovniku“ (specs/correct-invoice P1): one family, as if the invoice being corrected did not exist. */
+  only: { familyId: string; ignoreInvoice: { id: string; number: string } } | null = null,
+): Promise<Result<MonthlyPreview>> {
   const schoolYear = schoolYearOfMonth(month);
   const [families, prices, plans, rules, breakfast, existing, billedOneTime] = await Promise.all([
     listFamilies(),
@@ -79,7 +84,11 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
   if (!billedOneTime.success) return billedOneTime;
   // A child already invoiced for this month (e.g. by the old solution, imported — BR-32) is not billed twice;
   // a manual invoice for a child not enrolled does not count.
-  const billed = new Set(existing.data.filter(countsAsMonthlyBilled).map((i) => `${i.entity}|${i.childId}`));
+  const billed = new Set(existing.data.filter((i) => i.id !== only?.ignoreInvoice.id).filter(countsAsMonthlyBilled).map((i) => `${i.entity}|${i.childId}`));
+  const billedOnce = only ? billedOneTime.data.filter((b) => b.invoiceNumber !== only.ignoreInvoice.number) : billedOneTime.data;
+  const planList = only
+    ? plans.data.map((p) => ({ ...p, items: p.items.map((i) => (i.invoiceId === only.ignoreInvoice.id ? { ...i, invoiceId: null } : i)) }))
+    : plans.data;
   const idssContext = {
     priceItems: prices.data,
     rules: rules.data.find((r) => r.entity === 'IDSS') ?? null,
@@ -94,7 +103,7 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
   const planProposals: PlanProposal[] = [];
   const idssDeadline = rules.data.find((r) => r.entity === 'IDSS')?.lastInstalmentBy ?? null;
 
-  for (const summary of families.data) {
+  for (const summary of families.data.filter((f) => !only || f.id === only.familyId)) {
     const detail = await getFamily(summary.id);
     if (!detail.success) {
       problems.push({ familyName: summary.displayName, reason: detail.error, entity: null });
@@ -142,14 +151,14 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
       problems.push({ familyName: summary.displayName, reason: error.message, entity: 'IMH' });
     }
     try {
-      const idss = buildIdssMonthlyInvoices(detail.data, plans.data, idssContext, month, issueDate);
+      const idss = buildIdssMonthlyInvoices(detail.data, planList, idssContext, month, issueDate);
       // an IDSS pupil without a tuition plan gets the proposed plan to approve instead of only an error (Director, 2026-11-21)
       const { from, to } = monthBounds(month);
       const proposedFor = new Set<string>();
       for (const e of detail.data.enrolments) {
         const pupil = detail.data.children.find((c) => c.id === e.childId);
         const due = e.schoolYear === schoolYear && PROGRAM_ENTITY[e.program] === 'IDSS' && ACTIVE_STATUSES.has(e.status) && e.startsOn <= to && (e.endsOn === null || e.endsOn >= from);
-        if (!pupil || !due || plans.data.some((p) => p.enrolmentId === e.id && p.itemCode === 'TUITION')) continue;
+        if (!pupil || !due || planList.some((p) => p.enrolmentId === e.id && p.itemCode === 'TUITION')) continue;
         try {
           const proposal = defaultIdssPlan(detail.data, prices.data, e.id, 'TUITION', idssDeadline);
           const name = `${pupil.firstName} ${pupil.lastName}`;
@@ -167,7 +176,7 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
         }
       }
       for (const reason of idss.problems) if (!proposedFor.has(reason)) problems.push({ familyName: summary.displayName, reason, entity: 'IDSS' });
-      const family = familyPreview(detail.data, imh, idss.drafts, prices.data, plans.data, billedOneTime.data, month, issueDate);
+      const family = familyPreview(detail.data, imh, idss.drafts, prices.data, planList, billedOnce, month, issueDate);
       for (const p of family.problems) problems.push({ familyName: summary.displayName, reason: p.text, entity: p.entity });
       invoices.push(...family.previews);
     } catch (error: unknown) {
@@ -228,4 +237,25 @@ export async function loadInstitutionFamilies(entity: LegalEntityCode, onDate: s
     for (const child of detail.children) if (childBelongsTo(detail, child.id, entity, lastEntity, schoolYear)) childIds.add(child.id);
   }
   return { success: true, data: { families, childIds } };
+}
+
+/**
+ * „Preračunaj po cjenovniku“ (specs/correct-invoice P1): the price-list lines of a monthly invoice computed again from
+ * the current price list, enrolment and plan, exactly as step B „Kreiraj fakture“ does, as if the invoice being
+ * corrected did not exist. Lines outside the price list are not touched.
+ */
+export async function repricedLines(detail: InvoiceDetail, issueDate: string): Promise<Result<InvoiceDraftPayload['lines']>> {
+  const { invoice } = detail;
+  if (invoice.kind !== 'MONTHLY' && invoice.kind !== 'INSTALMENT') {
+    return { success: false, error: 'Preračun po cjenovniku postoji za mjesečne fakture. Ovu fakturu stornirajte i izdajte ponovo u odgovarajućem koraku.', code: 'VALIDATION' };
+  }
+  const month = invoice.periodFrom.slice(0, 7) as BillingMonth;
+  const preview = await prepareMonth(month, issueDate, { familyId: invoice.familyId, ignoreInvoice: { id: invoice.id, number: invoice.number } });
+  if (!preview.success) return preview;
+  const found = preview.data.invoices.find((p) => p.header.entity === invoice.entity && p.header.childId === invoice.childId && p.kind === invoice.kind);
+  if (!found) {
+    const reasons = preview.data.problems.filter((p) => p.entity === invoice.entity).map((p) => p.reason);
+    return { success: false, error: reasons.length > 0 ? `Preračun nije moguć: ${reasons.join('; ')}` : 'Po cjenovniku za ovaj mjesec nema ništa za fakturisati ovom djetetu.', code: 'VALIDATION' };
+  }
+  return { success: true, data: found.lines.filter((l) => l.selected && l.line.itemCode !== 'OTHER').map((l) => l.line) };
 }
