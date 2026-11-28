@@ -16,7 +16,7 @@ function enrolment(n: number, childId: string, program: Enrolment['program'], st
 /** By default the „IMH child“ is NOT enrolled in IMH (e.g. it attends only the summer school); the other child is an IDSS pupil. */
 function family(enrolments: Enrolment[] = [enrolment(22, IDSS_CHILD, 'PRIMARY_1_4')], address = 'Buka 1'): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Test', address },
+    family: { id: FAMILY, displayName: 'Test', address, street: '', postalCode: '', place: '', country: '' },
     guardians: [{ id: id(2), familyId: FAMILY, fullName: 'Majka Test', role: 'MOTHER', email: '', phone: '', iban: '', isPayer: true }],
     children: [
       { id: IMH_CHILD, familyId: FAMILY, firstName: 'Mlađa', lastName: 'Test', dateOfBirth: '2023-01-01', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false },

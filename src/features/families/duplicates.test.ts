@@ -9,7 +9,7 @@ const child = (id: string, familyId: string, firstName: string, lastName: string
   id, familyId, firstName, lastName, dateOfBirth, residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false,
 });
 const family = (id: string, displayName: string, guardians: Guardian[], children: Child[] = []): FamilyDetail => ({
-  family: { id, displayName, address: '' }, guardians, children, enrolments: [],
+  family: { id, displayName, address: '', street: '', postalCode: '', place: '', country: '' }, guardians, children, enrolments: [],
 });
 
 // invented names only (BR-22)

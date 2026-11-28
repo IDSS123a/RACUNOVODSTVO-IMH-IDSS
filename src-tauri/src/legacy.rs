@@ -334,7 +334,7 @@ mod tests {
     fn plan() -> ImportPlan {
         ImportPlan {
             families: vec![PlanFamily {
-                family: Family { id: F.into(), display_name: "Test".into(), address: "Ulica 1".into() },
+                family: Family { id: F.into(), display_name: "Test".into(), address: "Ulica 1".into(), ..Default::default() },
                 legacy_key: "otac|majka".into(),
                 guardians: vec![Guardian {
                     id: "g1".into(), family_id: F.into(), full_name: "Otac".into(), role: "FATHER".into(),

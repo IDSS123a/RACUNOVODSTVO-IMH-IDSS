@@ -1,4 +1,5 @@
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useMemo, useState } from 'react';
+import { useFieldArray, useForm, type UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { z } from 'zod';
@@ -6,13 +7,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Field } from '@/features/settings/components/OperatorForm';
-import { correctedValue, FORMAT, normalizeAddress, normalizeEmail, normalizeFullName, normalizeIban, normalizeName, normalizePhone } from '@/lib/validation/formats';
-import { FamilyFormSchema, GuardianFormSchema } from '@/lib/validation/schemas';
+import { ADDRESS_FORMAT, addressLine, COUNTRIES, HOME_COUNTRY, isAddressComplete, normalizeAddressParts, OTHER_COUNTRY } from '@/lib/validation/address';
+import { correctedValue, FORMAT, normalizeEmail, normalizeFullName, normalizeIban, normalizeName, normalizePhone } from '@/lib/validation/formats';
+import { familyFormSchema, GuardianFormSchema } from '@/lib/validation/schemas';
 import { newGuardian } from '../factories';
 import { ROLE_LABEL, type Family, type Guardian, type GuardianRole } from '../types';
 
-const FormSchema = z.object({
-  family: FamilyFormSchema,
+const formSchema = (allowIncompleteAddress: boolean) =>
+  z.object({
+  family: familyFormSchema(allowIncompleteAddress),
   guardians: z
     .array(GuardianFormSchema)
     .min(1, 'dodajte barem jednog roditelja')
@@ -30,7 +33,8 @@ const FormSchema = z.object({
       }
     }),
 });
-type FormValues = z.infer<typeof FormSchema>;
+type FormValues = z.input<ReturnType<typeof formSchema>>;
+type FormOutput = z.output<ReturnType<typeof formSchema>>;
 
 /**
  * Family + guardians form. Exactly one guardian is the payer (radio choice);
@@ -41,13 +45,19 @@ export function FamilyForm({
   guardians,
   onSubmit,
   submitLabel,
+  allowIncompleteAddress = false,
 }: {
   family: Family;
   guardians: Guardian[];
   onSubmit: (family: Family, guardians: Guardian[]) => Promise<void>;
   submitLabel: string;
+  /** An existing family may keep an address that is not yet complete (specs/registration-validation §D, D3). */
+  allowIncompleteAddress?: boolean;
 }): React.JSX.Element {
-  const form = useForm<FormValues>({ resolver: zodResolver(FormSchema), defaultValues: { family, guardians } });
+  const resolver = useMemo(() => zodResolver(formSchema(allowIncompleteAddress)), [allowIncompleteAddress]);
+  const startCountry = family.country || HOME_COUNTRY;
+  const form = useForm<FormValues, unknown, FormOutput>({ resolver, defaultValues: { family: { ...family, country: startCountry }, guardians } });
+  const [otherCountry, setOtherCountry] = useState(() => !COUNTRIES.some((c) => c.name === startCountry));
   const list = useFieldArray({ control: form.control, name: 'guardians' });
   const { errors, isSubmitting } = form.formState;
   const values = form.watch('guardians');
@@ -62,10 +72,9 @@ export function FamilyForm({
         <Field id="family-name" label="Porodica (npr. prezime)" hint={FORMAT.name} corrected={correctedValue(form.watch('family.displayName'), normalizeName)} error={errors.family?.displayName?.message}>
           <Input id="family-name" {...form.register('family.displayName')} aria-invalid={Boolean(errors.family?.displayName)} />
         </Field>
-        <Field id="family-address" label="Adresa (za račune)" hint={FORMAT.address} corrected={correctedValue(form.watch('family.address'), normalizeAddress)} error={errors.family?.address?.message}>
-          <Input id="family-address" {...form.register('family.address')} aria-invalid={Boolean(errors.family?.address)} />
-        </Field>
       </div>
+
+      <AddressFields form={form} otherCountry={otherCountry} setOtherCountry={setOtherCountry} allowIncomplete={allowIncompleteAddress} />
 
       <fieldset className="grid gap-4">
         <legend className="mb-1 text-sm font-medium">Roditelji / staratelji</legend>
@@ -139,5 +148,80 @@ export function FamilyForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The address in parts (specs/registration-validation §D): street and number, postal code, place and country in one
+ * row across the whole width, and the one line that will be printed on invoices.
+ */
+function AddressFields({
+  form,
+  otherCountry,
+  setOtherCountry,
+  allowIncomplete,
+}: {
+  form: UseFormReturn<FormValues, unknown, FormOutput>;
+  otherCountry: boolean;
+  setOtherCountry: (other: boolean) => void;
+  allowIncomplete: boolean;
+}): React.JSX.Element {
+  const errors = form.formState.errors.family;
+  const typed = {
+    street: form.watch('family.street') ?? '',
+    postalCode: form.watch('family.postalCode') ?? '',
+    place: form.watch('family.place') ?? '',
+    country: form.watch('family.country') ?? '',
+  };
+  const normalized = normalizeAddressParts(typed);
+  const incomplete = !isAddressComplete(typed);
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-1 text-sm font-medium">Adresa (za račune)</legend>
+      <div className="grid gap-4 md:grid-cols-12">
+        <Field id="family-street" label="Ulica i broj" hint={ADDRESS_FORMAT.street} error={errors?.street?.message} className="md:col-span-5">
+          <Input id="family-street" {...form.register('family.street')} aria-invalid={Boolean(errors?.street)} />
+        </Field>
+        <Field id="family-postal" label="Poštanski broj" hint={typed.country === HOME_COUNTRY ? 'npr. 71000' : undefined} error={errors?.postalCode?.message} className="md:col-span-2">
+          <Input id="family-postal" inputMode={otherCountry ? 'text' : 'numeric'} {...form.register('family.postalCode')} aria-invalid={Boolean(errors?.postalCode)} />
+        </Field>
+        <Field id="family-place" label="Mjesto" hint={ADDRESS_FORMAT.place} error={errors?.place?.message} className="md:col-span-2">
+          <Input id="family-place" {...form.register('family.place')} aria-invalid={Boolean(errors?.place)} />
+        </Field>
+        <Field id="family-country" label="Država" error={errors?.country?.message} className="md:col-span-3">
+          <Select
+            value={otherCountry ? OTHER_COUNTRY : typed.country}
+            onValueChange={(value) => {
+              const other = value === OTHER_COUNTRY;
+              setOtherCountry(other);
+              form.setValue('family.country', other ? '' : value, { shouldDirty: true });
+            }}
+          >
+            <SelectTrigger id="family-country">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COUNTRIES.map((c) => (
+                <SelectItem key={c.name} value={c.name}>
+                  {c.name}
+                </SelectItem>
+              ))}
+              <SelectItem value={OTHER_COUNTRY}>{OTHER_COUNTRY}</SelectItem>
+            </SelectContent>
+          </Select>
+          {otherCountry && <Input aria-label="Naziv države" placeholder={ADDRESS_FORMAT.country} className="mt-2" {...form.register('family.country')} />}
+        </Field>
+      </div>
+      <p className="text-sm">
+        <span className="text-muted-foreground">Na računu: </span>
+        {normalized ? (
+          <span className="font-medium">{addressLine(normalized)}</span>
+        ) : incomplete && allowIncomplete ? (
+          <span className="font-medium text-destructive">{addressLine(typed) || 'bez adrese'} — adresa nepotpuna, dopunite poštanski broj i mjesto</span>
+        ) : (
+          <span className="text-muted-foreground">upišite ulicu i broj, poštanski broj i mjesto</span>
+        )}
+      </p>
+    </fieldset>
   );
 }

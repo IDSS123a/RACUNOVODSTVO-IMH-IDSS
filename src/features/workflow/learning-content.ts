@@ -40,7 +40,7 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
       { text: 'B. „Kreiraj fakture“: za svako dijete vidite prijedlog fakture sa stavkama i iznosom. „Kreiraj sve“ izdaje sve prijedloge odjednom; „Pojedinačno — jedno dijete“ izdaje fakturu za jedno dijete.', labels: ['Kreiraj fakture', 'Kreiraj sve', 'Pojedinačno — jedno dijete'] },
       { text: 'C. „Štampaj fakture“: „Sačuvaj sve kao PDF (.zip)“ ili „Sačuvaj sve kao DOCX (.zip)“ spremi sve fakture odjednom.', labels: ['Štampaj fakture', 'Sačuvaj sve kao PDF (.zip)', 'Sačuvaj sve kao DOCX (.zip)'] },
       { text: 'D. „Pošalji Office Manageru“: „Pripremi e-mail za Office Managera“ pravi nacrt e-maila u Outlooku s fakturama u prilogu.', labels: ['Pošalji Office Manageru', 'Pripremi e-mail za Office Managera'] },
-      { text: 'Šta Office Manager dalje radi s fakturama događa se izvan aplikacije.', labels: [], confirm: true },
+      { text: 'Izvan aplikacije: Office Manager prima PDF fakture od FAS-a, šalje ih roditeljima i s roditeljima komunicira o plaćanju. Uplate zatim evidentirate vi, u koraku E.', labels: [] },
       { text: 'E. „Prati naplatu“: vidite koliko je fakturisano, naplaćeno i otvoreno. Polje „Traži račun“ nalazi bilo koji račun ustanove; klik na račun otvara ga za uplatu ili storno.', labels: ['Prati naplatu', 'Fakturisano', 'Naplaćeno', 'Otvoreno', 'Traži račun'] },
     ],
   },
@@ -91,9 +91,11 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
   {
     id: 'families',
     title: 'Porodice, djeca i upisi',
-    summary: 'Nova porodica, dijete, upis s pregledom prije spremanja, grupa i ispis.',
+    summary: 'Nova porodica i adresa, dijete, upis s pregledom prije spremanja, grupa i ispis.',
     steps: [
       { text: '„Nova porodica“ i „Dodaj dijete“: aplikacija ispravlja oblik imena i pokazuje „Ispravljeno — biće spremljeno kao …“. Moguć duplikat najavljuje prozorom „Možda već postoji“.', labels: ['Nova porodica', 'Dodaj dijete', 'Ispravljeno — biće spremljeno kao', 'Možda već postoji'] },
+      { text: 'Adresa porodice ima četiri polja: „Ulica i broj“, „Poštanski broj“, „Mjesto“ i „Država“. Ispod njih piše kako će adresa stajati na računu („Na računu: …“). Nova porodica mora imati cijelu adresu.', labels: ['Ulica i broj', 'Poštanski broj', 'Mjesto', 'Država', 'Na računu: '] },
+      { text: 'Nepotpuna adresa piše crveno na kartici porodice; dugme „Dopuni adresu“ otvara obrazac.', labels: ['Dopuni adresu'] },
       { text: 'Novi upis: „+ Upis“ → program i početak → „Dalje — pregled“. Pregled pokazuje dijete, kupca na računu i šta će biti fakturisano. Upis se sprema tek na „Potvrđujem i spremam“.', labels: ['Dalje — pregled', 'Potvrđujem i spremam'] },
       { text: 'Starost izvan uobičajene za program je upozorenje, ne zabrana: potvrdite je kvačicom ili kasnije na kartici dugmetom „Potvrdi upis“.', labels: ['Potvrdi upis'] },
       { text: 'U IMH vrtiću „Promijeni grupu“ prebacuje dijete između Toddlers i Preschoolers od izabranog dana, bez nove upisnine.', labels: ['Promijeni grupu'] },
@@ -109,7 +111,8 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
       { text: '„Registar faktura“: svi računi ustanove, s pretragom i filterima. Ovdje se samo gleda; uplate i storno rade se u koraku E ili na kartici porodice.', labels: ['Registar faktura'] },
       { text: '„Izvoz (XLSX, CSV, DOCX)“: registar i drugi pregledi za knjigovođu.', labels: ['Izvoz (XLSX, CSV, DOCX)'] },
       { text: '„Dnevnik izmjena“ (gornja traka): svaka izmjena u aplikaciji, s vremenom.', labels: ['Dnevnik izmjena'] },
-      { text: '„Za provjeru“ (gornja traka, s brojem): nalazi uvoza iz starog Excela koje treba riješiti.', labels: ['Za provjeru'] },
+      { text: '„Za provjeru“ (gornja traka, s brojem): nalazi uvoza iz starog Excela koje treba riješiti i „Porodice s nepotpunom adresom“.', labels: ['Za provjeru', 'Porodice s nepotpunom adresom'] },
+      { text: 'U tabeli adresa upišite poštanski broj i mjesto ili kliknite „71000 Sarajevo“, pa „Spremi“. Svaki red spremate vi; dopuna se upisuje u „Dnevnik izmjena“.', labels: ['71000 Sarajevo', 'Spremi', 'Dnevnik izmjena'] },
     ],
   },
 ];

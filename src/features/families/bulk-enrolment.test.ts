@@ -7,7 +7,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const TODAY = '2026-11-21';
 
 const family: FamilyDetail = {
-  family: { id: id(1), displayName: 'Test', address: 'Buka 1' },
+  family: { id: id(1), displayName: 'Test', address: 'Buka 1', street: '', postalCode: '', place: '', country: '' },
   guardians: [],
   children: [
     { id: id(10), familyId: id(1), firstName: 'Uvezena', lastName: 'Test', dateOfBirth: null, residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: true },

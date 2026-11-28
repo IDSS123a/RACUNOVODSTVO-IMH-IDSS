@@ -24,6 +24,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (15, include_str!("../migrations/015_toddler_group.sql")),
     (16, include_str!("../migrations/016_child_prepayments.sql")),
     (17, include_str!("../migrations/017_enrolment_age_confirmation.sql")),
+    (18, include_str!("../migrations/018_family_address_parts.sql")),
 ];
 
 /// Latest schema version this build understands.
@@ -452,6 +453,56 @@ mod tests {
         let card = crate::prepayments::child_balances(&conn, "f").unwrap();
         assert_eq!(card.len(), 1);
         assert_eq!((card[0].charged, card[0].received, card[0].prepaid, card[0].saldo), (100000, 200000, 100000, -100000));
+    }
+
+    /// 018 (specs/registration-validation §D): every example of address-cases.json is split exactly as the Rust rule
+    /// does; `address` and the issued invoice's `buyer_address` stay unchanged.
+    #[test]
+    fn migration_018_splits_existing_addresses_by_the_shared_examples() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v <= 17) {
+            let tx = conn.transaction().unwrap();
+            tx.execute_batch(sql).unwrap();
+            tx.pragma_update(None, "user_version", version).unwrap();
+            tx.commit().unwrap();
+        }
+        let cases = crate::formats::address_cases();
+        let cases = cases["split"].as_array().unwrap();
+        for (i, case) in cases.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO families(id, display_name, address, created_at) VALUES (?1, 'T', ?2, 'x')",
+                rusqlite::params![format!("f{i}"), case["input"].as_str().unwrap()],
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO invoices(id, number, entity, kind, family_id, buyer_name, buyer_address, issue_date, due_date, period_from, period_to,
+                                  total_fenings, status, created_at)
+               VALUES ('i', 'IMH-1/26', 'IMH', 'OTHER', 'f0', 'B', 'Stara adresa 1, 71000 Sarajevo', '2026-11-27', '2026-12-05',
+                       '2026-11-01', '2026-11-30', 100, 'ISSUED', 'x');",
+        )
+        .unwrap();
+        apply(&mut conn).unwrap();
+        for (i, case) in cases.iter().enumerate() {
+            let (address, street, postal, place, country): (String, String, String, String, String) = conn
+                .query_row(
+                    "SELECT address, street, postal_code, place, country FROM families WHERE id = ?1",
+                    [format!("f{i}")],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .unwrap();
+            assert_eq!(address, case["input"].as_str().unwrap(), "address unchanged");
+            assert_eq!((street.as_str(), postal.as_str(), place.as_str()), (
+                case["street"].as_str().unwrap(),
+                case["postalCode"].as_str().unwrap(),
+                case["place"].as_str().unwrap()
+            ), "{case}");
+            assert_eq!(country, "Bosna i Hercegovina");
+            let rust = crate::formats::split_address(case["input"].as_str().unwrap());
+            assert_eq!((rust.street, rust.postal_code, rust.place), (street, postal, place), "SQL and Rust agree");
+        }
+        let buyer: String = conn.query_row("SELECT buyer_address FROM invoices WHERE id = 'i'", [], |r| r.get(0)).unwrap();
+        assert_eq!(buyer, "Stara adresa 1, 71000 Sarajevo");
     }
 
     #[test]

@@ -26,6 +26,7 @@ import { ChildForm } from './ChildForm';
 import { EnrolmentForm } from './EnrolmentForm';
 import { EnrolmentReviewPanel } from './EnrolmentReviewPanel';
 import { FamilyForm } from './FamilyForm';
+import { isAddressComplete } from '@/lib/validation/address';
 import { PricingSummary } from './PricingSummary';
 
 type DialogState =
@@ -148,7 +149,16 @@ export function FamilyDetailView({
           {/* back to the list: the one „Nazad“ on top of the page (Director, 2026-11-28: two buttons were confusing) */}
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{family.displayName}</h1>
-            <p className="text-sm text-muted-foreground">{family.address || 'Adresa nije unesena'}</p>
+            {isAddressComplete(family) ? (
+              <p className="text-sm text-muted-foreground">{family.address}</p>
+            ) : (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                <span>{family.address ? `${family.address} — adresa nepotpuna` : 'Adresa nije unesena'}</span>
+                <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'family' })}>
+                  <PencilIcon aria-hidden /> Dopuni adresu
+                </Button>
+              </p>
+            )}
           </div>
         </div>
         <div className="flex gap-2">
@@ -295,6 +305,7 @@ export function FamilyDetailView({
         <FamilyForm
           family={family}
           guardians={guardians}
+          allowIncompleteAddress
           submitLabel="Sačuvaj"
           onSubmit={async (f, g) => {
             const all = await loadAllFamilyDetails();

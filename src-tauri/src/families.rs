@@ -8,12 +8,33 @@ use serde::{Deserialize, Serialize};
 use crate::error::{AppError, AppResult};
 use crate::repository::now;
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Family {
     pub id: String,
     pub display_name: String,
+    /// The one line printed on invoices, composed from the parts on save (specs/registration-validation §D).
     pub address: String,
+    /// The address in parts (migration 018). All empty = only `address` was sent (import): it is split on save.
+    #[serde(default)]
+    pub street: String,
+    #[serde(default)]
+    pub postal_code: String,
+    #[serde(default)]
+    pub place: String,
+    #[serde(default)]
+    pub country: String,
+}
+
+impl Family {
+    /// The parts to save: those sent, or the one-line address split by the rule of migration 018.
+    fn address_parts(&self) -> crate::formats::AddressParts {
+        if self.street.trim().is_empty() && self.postal_code.trim().is_empty() && self.place.trim().is_empty() {
+            return crate::formats::split_address(&self.address);
+        }
+        let country = if self.country.trim().is_empty() { crate::formats::HOME_COUNTRY.into() } else { self.country.clone() };
+        crate::formats::AddressParts { street: self.street.clone(), postal_code: self.postal_code.clone(), place: self.place.clone(), country }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -69,6 +90,10 @@ pub struct FamilySummary {
     pub display_name: String,
     pub child_count: i64,
     pub payer_name: Option<String>,
+    /// No postal code or place yet (an address migration 018 could not split): listed in „Za provjeru“.
+    pub address_incomplete: bool,
+    /// The street as saved (the whole old address when it could not be split), for completing it in „Za provjeru“.
+    pub street: String,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -94,11 +119,20 @@ pub fn list_families(conn: &Connection) -> AppResult<Vec<FamilySummary>> {
     let mut stmt = conn.prepare(
         "SELECT f.id, f.display_name,
                 (SELECT count(*) FROM children c WHERE c.family_id = f.id),
-                (SELECT g.full_name FROM guardians g WHERE g.family_id = f.id AND g.is_payer = 1)
+                (SELECT g.full_name FROM guardians g WHERE g.family_id = f.id AND g.is_payer = 1),
+                (trim(f.postal_code) = '' OR trim(f.place) = ''),
+                f.street
          FROM families f ORDER BY f.display_name COLLATE NOCASE",
     )?;
     let rows = stmt.query_map([], |r| {
-        Ok(FamilySummary { id: r.get(0)?, display_name: r.get(1)?, child_count: r.get(2)?, payer_name: r.get(3)? })
+        Ok(FamilySummary {
+            id: r.get(0)?,
+            display_name: r.get(1)?,
+            child_count: r.get(2)?,
+            payer_name: r.get(3)?,
+            address_incomplete: r.get(4)?,
+            street: r.get(5)?,
+        })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
@@ -126,9 +160,21 @@ pub fn enrolment_overview(conn: &Connection, school_year: &str) -> AppResult<Vec
 
 pub fn get_family(conn: &Connection, family_id: &str) -> AppResult<Option<FamilyDetail>> {
     let family = conn
-        .query_row("SELECT id, display_name, address FROM families WHERE id = ?1", params![family_id], |r| {
-            Ok(Family { id: r.get(0)?, display_name: r.get(1)?, address: r.get(2)? })
-        })
+        .query_row(
+            "SELECT id, display_name, address, street, postal_code, place, country FROM families WHERE id = ?1",
+            params![family_id],
+            |r| {
+                Ok(Family {
+                    id: r.get(0)?,
+                    display_name: r.get(1)?,
+                    address: r.get(2)?,
+                    street: r.get(3)?,
+                    postal_code: r.get(4)?,
+                    place: r.get(5)?,
+                    country: r.get(6)?,
+                })
+            },
+        )
         .optional()?;
     let Some(family) = family else { return Ok(None) };
 
@@ -194,7 +240,45 @@ pub fn get_family(conn: &Connection, family_id: &str) -> AppResult<Option<Family
     Ok(Some(FamilyDetail { family, guardians, children, enrolments }))
 }
 
+/// Save a family from the family form (specs/registration-validation §D, D3): a new family needs a complete address in
+/// its canonical form; an existing one may keep an incomplete address (red note and „Za provjeru“ until completed),
+/// but a complete address is always checked. Then as `save_family`.
+pub fn save_family_from_form(tx: &Transaction, family: &Family, guardians: &[Guardian]) -> AppResult<()> {
+    let parts = family.address_parts();
+    let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM families WHERE id = ?1)", params![family.id], |r| r.get(0))?;
+    if crate::formats::is_address_complete(&parts) {
+        if !crate::formats::is_canonical_address(&parts) {
+            return Err(AppError::Validation(
+                "adresa nije u dozvoljenom formatu (ulica i broj, poštanski broj, mjesto i država; npr. Buka 13, 71000 Sarajevo)".into(),
+            ));
+        }
+    } else if !exists {
+        return Err(AppError::Validation("unesite cijelu adresu: ulica i broj, poštanski broj i mjesto".into()));
+    }
+    save_family(tx, family, guardians)
+}
+
+/// „Za provjeru“ → „Porodice s nepotpunom adresom“ (Director, 2026-11-28: „Tabela s dugmetom“): the operator completes
+/// one family's address in place; only a complete, canonical address is accepted. Guardians and name are not touched.
+pub fn complete_family_address(tx: &Transaction, family_id: &str, parts: &crate::formats::AddressParts) -> AppResult<()> {
+    if !crate::formats::is_address_complete(parts) || !crate::formats::is_canonical_address(parts) {
+        return Err(AppError::Validation(
+            "adresa nije potpuna ili nije u dozvoljenom formatu (npr. Buka 13, 71000 Sarajevo)".into(),
+        ));
+    }
+    let changed = tx.execute(
+        "UPDATE families SET street = ?2, postal_code = ?3, place = ?4, country = ?5, address = ?6 WHERE id = ?1",
+        params![family_id, parts.street, parts.postal_code, parts.place, parts.country, crate::formats::address_line(parts)],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound("porodica ne postoji".into()));
+    }
+    Ok(())
+}
+
 /// Save a family and replace its guardian list. Exactly one payer is checked here too (defence in depth).
+/// The address is saved in parts and `address` is always the line composed from them (the import sends only the
+/// line: it is split by the rule of migration 018).
 pub fn save_family(tx: &Transaction, family: &Family, guardians: &[Guardian]) -> AppResult<()> {
     if guardians.iter().filter(|g| g.is_payer).count() != 1 {
         return Err(AppError::Validation("porodica mora imati tačno jednog platioca".into()));
@@ -210,10 +294,22 @@ pub fn save_family(tx: &Transaction, family: &Family, guardians: &[Guardian]) ->
         crate::formats::check_email(&g.email, "e-mail roditelja")?;
         crate::formats::check_iban(&g.iban, "IBAN roditelja")?;
     }
+    let parts = family.address_parts();
     tx.execute(
-        "INSERT INTO families(id, display_name, address, created_at) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name, address = excluded.address",
-        params![family.id, family.display_name, family.address, now()],
+        "INSERT INTO families(id, display_name, address, street, postal_code, place, country, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name, address = excluded.address,
+           street = excluded.street, postal_code = excluded.postal_code, place = excluded.place, country = excluded.country",
+        params![
+            family.id,
+            family.display_name,
+            crate::formats::address_line(&parts),
+            parts.street,
+            parts.postal_code,
+            parts.place,
+            parts.country,
+            now()
+        ],
     )?;
     // WHY clear the payer flag first: the partial UNIQUE index allows one payer at a time,
     // so moving the payer role between guardians would otherwise collide mid-update.
@@ -675,7 +771,7 @@ mod tests {
     }
 
     fn family() -> Family {
-        Family { id: F.into(), display_name: "Test".into(), address: "Sarajevo".into() }
+        Family { id: F.into(), display_name: "Test".into(), address: "Sarajevo".into(), ..Default::default() }
     }
 
     #[test]
@@ -690,7 +786,8 @@ mod tests {
         tx.commit().unwrap();
 
         let detail = get_family(&conn, F).unwrap().unwrap();
-        assert_eq!(detail.family, family());
+        // the one-line address of an old caller is kept in the street, as migration 018 does
+        assert_eq!(detail.family, Family { street: "Sarajevo".into(), country: crate::formats::HOME_COUNTRY.into(), ..family() });
         assert_eq!(detail.guardians, vec![guardian("g2", true), guardian("g1", false)]);
         assert_eq!(detail.children, vec![child("c1")]);
         assert_eq!(detail.enrolments, vec![enrolment("e1", "TODDLERS", "ACTIVE")]);
@@ -750,5 +847,72 @@ mod tests {
             let error = result.unwrap_err();
             assert!(matches!(error, AppError::Conflict(_)) && error.to_string().contains("IMH-001/26"), "{error}");
         }
+    }
+
+    /// specs/registration-validation §D, D3: a new family from the form needs a complete, canonical address; an
+    /// existing family may keep an incomplete one; `address` is always the line composed from the parts.
+    #[test]
+    fn family_address_in_parts_from_the_form() {
+        let mut conn = db();
+        let tx = conn.transaction().unwrap();
+        let parts = |street: &str, postal: &str, place: &str, country: &str| Family {
+            street: street.into(),
+            postal_code: postal.into(),
+            place: place.into(),
+            country: country.into(),
+            ..family()
+        };
+        let incomplete = parts("Sarajevo", "", "", "");
+        assert!(save_family_from_form(&tx, &incomplete, &[guardian("g1", true)]).is_err(), "a new family needs the whole address");
+        assert!(save_family_from_form(&tx, &parts("Buka 13", "69999", "Sarajevo", "Bosna i Hercegovina"), &[guardian("g1", true)]).is_err());
+        assert!(save_family_from_form(&tx, &parts("buka 13", "71000", "Sarajevo", "Bosna i Hercegovina"), &[guardian("g1", true)]).is_err());
+
+        save_family_from_form(&tx, &parts("Demo ulica 2", "10000", "Zagreb", "Hrvatska"), &[guardian("g1", true)]).unwrap();
+        let saved = get_family(&tx, F).unwrap().unwrap().family;
+        assert_eq!(saved.address, "Demo ulica 2, 10000 Zagreb, Hrvatska");
+        assert_eq!((saved.street.as_str(), saved.postal_code.as_str(), saved.place.as_str(), saved.country.as_str()), ("Demo ulica 2", "10000", "Zagreb", "Hrvatska"));
+
+        // an existing family may be saved with an incomplete address (e.g. only the name changes) …
+        save_family_from_form(&tx, &incomplete, &[guardian("g1", true)]).unwrap();
+        assert!(list_families(&tx).unwrap()[0].address_incomplete);
+        assert_eq!(get_family(&tx, F).unwrap().unwrap().family.address, "Sarajevo");
+        // … but a complete address is always checked
+        assert!(save_family_from_form(&tx, &parts("Buka 13", "7100", "Sarajevo", "Bosna i Hercegovina"), &[guardian("g1", true)]).is_err());
+        save_family_from_form(&tx, &parts("Buka 13", "71000", "Sarajevo", ""), &[guardian("g1", true)]).unwrap();
+        assert_eq!(get_family(&tx, F).unwrap().unwrap().family.address, "Buka 13, 71000 Sarajevo");
+        assert!(!list_families(&tx).unwrap()[0].address_incomplete);
+    }
+
+    /// The import sends only the one-line address: it is split by the rule of migration 018.
+    #[test]
+    fn a_one_line_address_is_split_on_save() {
+        let mut conn = db();
+        let tx = conn.transaction().unwrap();
+        save_family(&tx, &Family { address: "Put života bb, 88000 Mostar, BiH".into(), ..family() }, &[guardian("g1", true)]).unwrap();
+        let saved = get_family(&tx, F).unwrap().unwrap().family;
+        assert_eq!((saved.street.as_str(), saved.postal_code.as_str(), saved.place.as_str()), ("Put života bb", "88000", "Mostar"));
+        assert_eq!(saved.address, "Put života bb, 88000 Mostar");
+    }
+
+    #[test]
+    fn completing_an_address_from_the_review_list() {
+        let mut conn = db();
+        let tx = conn.transaction().unwrap();
+        save_family(&tx, &Family { address: "Buka 13".into(), ..family() }, &[guardian("g1", true)]).unwrap();
+        assert!(list_families(&tx).unwrap()[0].address_incomplete);
+        let parts = |postal: &str, place: &str| crate::formats::AddressParts {
+            street: "Buka 13".into(),
+            postal_code: postal.into(),
+            place: place.into(),
+            country: crate::formats::HOME_COUNTRY.into(),
+        };
+        assert!(complete_family_address(&tx, F, &parts("", "Sarajevo")).is_err());
+        assert!(complete_family_address(&tx, F, &parts("7100", "Sarajevo")).is_err());
+        assert!(complete_family_address(&tx, "nema", &parts("71000", "Sarajevo")).is_err());
+        complete_family_address(&tx, F, &parts("71000", "Sarajevo")).unwrap();
+        let saved = get_family(&tx, F).unwrap().unwrap();
+        assert_eq!(saved.family.address, "Buka 13, 71000 Sarajevo");
+        assert_eq!(saved.guardians.len(), 1, "guardians are not touched");
+        assert!(!list_families(&tx).unwrap()[0].address_incomplete);
     }
 }

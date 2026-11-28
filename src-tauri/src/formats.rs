@@ -98,9 +98,167 @@ pub fn check_iban(value: &str, what: &str) -> AppResult<()> {
     check(value.is_empty() || is_canonical_iban(value), what, "BA39 1990 4900 5848 7943")
 }
 
+// ---------- Family address in parts (specs/registration-validation §D; mirrors src/lib/validation/address.ts) ----------
+
+pub const HOME_COUNTRY: &str = "Bosna i Hercegovina";
+
+/// Countries of the list (D2) and the number of digits of their postal code.
+const COUNTRIES: &[(&str, usize)] = &[
+    (HOME_COUNTRY, 5),
+    ("Hrvatska", 5),
+    ("Srbija", 5),
+    ("Crna Gora", 5),
+    ("Slovenija", 4),
+    ("Austrija", 4),
+    ("Njemačka", 5),
+    ("Švicarska", 4),
+];
+
+/// The parts of a family address; an empty postal code or place = not yet complete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressParts {
+    pub street: String,
+    pub postal_code: String,
+    pub place: String,
+    pub country: String,
+}
+
+fn is_squashed(value: &str) -> bool {
+    value == value.trim() && !value.contains("  ") && !value.chars().any(|c| c.is_whitespace() && c != ' ')
+}
+
+fn has_house_number(street: &str) -> bool {
+    street.chars().any(|c| c.is_ascii_digit()) || street.split([' ', ',']).any(|w| w == "bb")
+}
+
+/// „Buka 13“, „Put života bb“: a capital initial, a house number or „bb“, at most 100 characters.
+pub fn is_canonical_street(value: &str) -> bool {
+    let len = value.chars().count();
+    is_squashed(value)
+        && (3..=100).contains(&len)
+        && !value.chars().next().is_some_and(char::is_lowercase)
+        && !value.contains(['{', '}', '<', '>'])
+        && has_house_number(value)
+}
+
+/// „Sarajevo“, „Novi Grad“, „München“: letters with a capital initial, space, hyphen, apostrophe and dot; no digits.
+pub fn is_canonical_place(value: &str) -> bool {
+    let len = value.chars().count();
+    is_squashed(value)
+        && (2..=60).contains(&len)
+        && value.chars().next().is_some_and(|c| c.is_alphabetic() && !c.is_lowercase())
+        && value.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.') || is_combining_mark(c))
+}
+
+/// BiH 70000–89999 (D1); a listed country its 4 or 5 digits; any other upper-case letters and digits, up to 10.
+pub fn is_canonical_postal_code(value: &str, country: &str) -> bool {
+    if let Some((_, digits)) = COUNTRIES.iter().find(|(name, _)| *name == country) {
+        if value.len() != *digits || !value.chars().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
+        return country != HOME_COUNTRY || (70000..=89999).contains(&value.parse::<u32>().unwrap_or(0));
+    }
+    let bytes = value.as_bytes();
+    (1..=10).contains(&bytes.len())
+        && bytes.iter().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b' ' || *b == b'-')
+        && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+}
+
+/// A complete address in its canonical form.
+pub fn is_canonical_address(parts: &AddressParts) -> bool {
+    (COUNTRIES.iter().any(|(name, _)| *name == parts.country) || is_canonical_place(&parts.country))
+        && is_canonical_street(&parts.street)
+        && is_canonical_postal_code(&parts.postal_code, &parts.country)
+        && is_canonical_place(&parts.place)
+}
+
+pub fn is_address_complete(parts: &AddressParts) -> bool {
+    !parts.street.trim().is_empty() && !parts.postal_code.trim().is_empty() && !parts.place.trim().is_empty()
+}
+
+fn join_filled(parts: &[&str], separator: &str) -> String {
+    parts.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(separator)
+}
+
+/// The one line printed on invoices (the same as `addressLine` in TypeScript).
+pub fn address_line(parts: &AddressParts) -> String {
+    let city = join_filled(&[parts.postal_code.trim(), parts.place.trim()], " ");
+    let country = parts.country.trim();
+    let country = if country == HOME_COUNTRY { "" } else { country };
+    join_filled(&[parts.street.trim(), city.as_str(), country], ", ")
+}
+
+/// Split an address typed as one line („Buka 13, 71000 Sarajevo“) exactly as migration 018 does: only a BiH address
+/// with a house number is split; anything else stays whole in the street, to be completed by the operator.
+pub fn split_address(value: &str) -> AddressParts {
+    let text = value.trim();
+    let whole = AddressParts { street: text.into(), postal_code: String::new(), place: String::new(), country: HOME_COUNTRY.into() };
+    let lower = text.to_lowercase();
+    let base = [", bosna i hercegovina", ", bih"]
+        .iter()
+        .find(|suffix| lower.ends_with(*suffix))
+        .map_or(text, |suffix| text[..text.len() - suffix.len()].trim());
+    let Some((head, tail)) = base.rsplit_once(',') else { return whole };
+    let (head, tail) = (head.trim(), tail.trim());
+    let code = tail.get(..5).unwrap_or("");
+    let place = tail.get(6..).unwrap_or("").trim();
+    let ok = !head.is_empty()
+        && (head.chars().any(|c| c.is_ascii_digit()) || format!(" {} ", head.to_lowercase()).contains(" bb "))
+        && code.len() == 5
+        && code.chars().all(|c| c.is_ascii_digit())
+        && tail.as_bytes().get(5) == Some(&b' ')
+        && (70000..=89999).contains(&code.parse::<u32>().unwrap_or(0))
+        && !place.is_empty()
+        && !place.starts_with(|c: char| c.is_ascii_digit());
+    if !ok {
+        return whole;
+    }
+    AddressParts { street: head.into(), postal_code: code.into(), place: place.into(), country: HOME_COUNTRY.into() }
+}
+
+#[cfg(test)]
+pub(crate) fn address_cases() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../src/lib/validation/address-cases.json")).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parts_of(case: &serde_json::Value) -> AddressParts {
+        let text = |key: &str| case[key].as_str().unwrap().to_string();
+        AddressParts { street: text("street"), postal_code: text("postalCode"), place: text("place"), country: text("country") }
+    }
+
+    /// The shared examples of src/lib/validation/address-cases.json (M-7: TypeScript, Rust and SQL agree).
+    #[test]
+    fn address_split_matches_the_shared_examples() {
+        for case in address_cases()["split"].as_array().unwrap() {
+            let parts = split_address(case["input"].as_str().unwrap());
+            assert_eq!(parts.street, case["street"].as_str().unwrap(), "{case}");
+            assert_eq!(parts.postal_code, case["postalCode"].as_str().unwrap(), "{case}");
+            assert_eq!(parts.place, case["place"].as_str().unwrap(), "{case}");
+        }
+    }
+
+    #[test]
+    fn address_parts_match_the_shared_examples() {
+        for case in address_cases()["parts"].as_array().unwrap() {
+            let parts = parts_of(case);
+            match case["line"].as_str() {
+                Some(line) => {
+                    assert!(is_canonical_address(&parts), "{case}");
+                    assert_eq!(address_line(&parts), line);
+                }
+                None => assert!(!is_canonical_address(&parts), "{case}"),
+            }
+        }
+        // what the form corrects is not canonical yet: the backend refuses it when it is sent around the form
+        for case in address_cases()["normalize"].as_array().unwrap() {
+            assert!(!is_canonical_address(&parts_of(case)), "{case}");
+        }
+    }
 
     #[test]
     fn phones() {

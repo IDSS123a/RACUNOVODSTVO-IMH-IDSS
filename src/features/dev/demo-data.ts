@@ -95,7 +95,7 @@ export async function loadDemoData(schoolYear: SchoolYear): Promise<Result<strin
   for (const demo of FAMILIES) {
     const familyId = crypto.randomUUID();
     const guardians: Guardian[] = demo.guardians.map((g) => ({ id: crypto.randomUUID(), familyId, fullName: g.fullName, role: g.role, email: '', phone: '', iban: '', isPayer: g.isPayer }));
-    const family = await saveFamilyWithGuardians({ id: familyId, displayName: `${DEMO_MARK} ${demo.lastName}`, address: demo.address }, guardians);
+    const family = await saveFamilyWithGuardians({ id: familyId, displayName: `${DEMO_MARK} ${demo.lastName}`, address: demo.address, street: '', postalCode: '', place: '', country: '' }, guardians);
     if (!family.success) return family;
 
     const enrolments: Array<{ enrolment: Enrolment; demo: DemoChild }> = [];

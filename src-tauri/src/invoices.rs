@@ -724,7 +724,7 @@ mod tests {
         let tx = conn.transaction().unwrap();
         save_family(
             &tx,
-            &Family { id: F.into(), display_name: "Test".into(), address: "Buka".into() },
+            &Family { id: F.into(), display_name: "Test".into(), address: "Buka".into(), ..Default::default() },
             &[Guardian {
                 id: "g1".into(), family_id: F.into(), full_name: "Majka".into(), role: "MOTHER".into(),
                 email: "".into(), phone: "".into(), iban: "".into(), is_payer: true,

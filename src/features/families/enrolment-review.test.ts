@@ -12,7 +12,7 @@ function enrolment(n: number, childId: string, program: Enrolment['program'], sc
 
 function family(enrolments: Enrolment[], over: Partial<FamilyDetail> = {}): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Begović', address: 'Ulica Demo 1, 71000 Sarajevo' },
+    family: { id: FAMILY, displayName: 'Begović', address: 'Ulica Demo 1, 71000 Sarajevo', street: '', postalCode: '', place: '', country: '' },
     guardians: [{ id: id(2), familyId: FAMILY, fullName: 'Amra Begović', role: 'MOTHER', email: '', phone: '', iban: '', isPayer: true }],
     children: [
       { id: id(10), familyId: FAMILY, firstName: 'Amir', lastName: 'Begović', dateOfBirth: '2022-06-01', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false },
@@ -65,7 +65,7 @@ describe('„Pregled prije spremanja novog upisa“ (SPEC registration-validatio
   });
 
   it('a family without a buyer or an address is said in red; the rest of the review still shows', () => {
-    const detail = family([], { guardians: [], family: { id: FAMILY, displayName: 'Begović', address: '' } });
+    const detail = family([], { guardians: [], family: { id: FAMILY, displayName: 'Begović', address: '', street: '', postalCode: '', place: '', country: '' } });
     const review = enrolmentReview(detail, enrolment(20, id(10), 'PRESCHOOLERS'), PRICE_LIST_SEED, null, TODAY);
     expect(review.buyer).toBeNull();
     expect(review.buyerProblems).toHaveLength(2);
