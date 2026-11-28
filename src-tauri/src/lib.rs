@@ -64,6 +64,7 @@ pub fn run() {
             commands::list_billed_services,
             commands::change_enrolment_group,
             commands::confirm_enrolment_age,
+            commands::complete_family_address,
             commands::confirm_not_duplicate,
             commands::save_family,
             commands::save_child,

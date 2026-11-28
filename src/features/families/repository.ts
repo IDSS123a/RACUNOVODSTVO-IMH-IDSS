@@ -1,3 +1,4 @@
+import type { AddressParts } from '@/lib/validation/address';
 import { z } from 'zod';
 import { call, type Result } from '@/lib/tauri/invoke';
 import {
@@ -57,6 +58,11 @@ export function changeEnrolmentGroup(
   ageConfirmedOn: string | null = null,
 ): Promise<Result<null>> {
   return call('change_enrolment_group', Nothing, { enrolmentId, program, from, ageConfirmedOn });
+}
+
+/** „Za provjeru“ → „Porodice s nepotpunom adresom“: save one family's completed address (canonical parts). */
+export function completeFamilyAddress(familyId: string, parts: AddressParts): Promise<Result<null>> {
+  return call('complete_family_address', Nothing, { familyId, ...parts });
 }
 
 /** „Potvrdi upis“: the operator confirms an enrolment outside the usual age (Director, 2026-11-28); audit-logged. */

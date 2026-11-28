@@ -1281,3 +1281,52 @@
 ---
 
 *Commander v1.8.1 — IDSS123a Organisation*
+
+## DL-P043 — Family address in parts (registration-validation step D)
+
+**Source:** specs/registration-validation §D. The Director approved the PLAN with D1–D3 (2026-11-28: „Da, odobravam“). After the count on a copy of the database he chose how to complete the old addresses: „Tabela s dugmetom“.
+
+**Decision:**
+- **Migration 018** adds `street`, `postal_code`, `place` and `country` to `families`. The default country is „Bosna i Hercegovina“.
+  - The country is stored by its name, as printed on the invoice, not by an ISO code. A country outside the list is typed by the operator.
+  - `address` stays: it is the one line printed on invoices, composed from the parts on every save.
+  - The `buyer_address` of issued invoices is not changed.
+- **Splitting the existing addresses, without guessing:**
+  - Only an address of the form „Ulica i broj, 71000 Mjesto“ is split. An optional „, Bosna i Hercegovina“ or „, BiH“ at the end is allowed. The street needs a house number or „bb“, and the postal code must be in 70000–89999.
+  - Anything else stays whole in `street`, with an empty postal code and place.
+  - The same rule is `split_address` in Rust, used for the import.
+  - Known limit: a foreign address without its country, whose postal code falls in 70000–89999 (e.g. „…, 80331 München“), would be split as a BiH address. The country can then be corrected on the family card.
+- **Rules, one definition (M-7):**
+  - The rules are `src/lib/validation/address.ts` (form) and `src-tauri/src/formats.rs` (save).
+  - The same examples, `address-cases.json`, are tested in TypeScript, in Rust and against the SQL of migration 018.
+  - Street: a house number or „bb“. Place: letters only.
+  - Postal code: BiH 70000–89999 (D1). HR, RS, ME and DE have 5 digits; SI, AT and CH have 4. Any other country allows letters and digits, up to 10 characters.
+  - Countries (D2): BiH, Hrvatska, Srbija, Crna Gora, Slovenija, Austrija, Njemačka, Švicarska and „Druga država“.
+  - Line on the invoice: „Buka 13, 71000 Sarajevo“. The country is added outside BiH.
+- **Family form:** four fields in one row: „Ulica i broj“, „Poštanski broj“, „Mjesto“ and „Država“. Under them is „Na računu: …“.
+  - A new family needs the whole address; the backend refuses it otherwise (`save_family_from_form`).
+  - An existing family may keep an incomplete address (D3), but a complete address is always checked.
+- **Family card:** an incomplete address is shown in red, with „Dopuni adresu“.
+- **„Za provjeru“ → „Porodice s nepotpunom adresom“:** a table across the full width.
+  - Each row has the street (editable), the postal code and the place, the button „71000 Sarajevo“ (a quick fill only) and „Spremi“.
+  - The operator saves each row. Nothing is completed in bulk or guessed.
+  - A saved row leaves the table, and the audit log records `ADDRESS_COMPLETED` without the address (BR-22).
+  - A click on the family name opens the card, and „Nazad“ returns to „Za provjeru“. The number on „Za provjeru“ includes these families.
+- „Uputstvo za rad“: the lessons „Porodice, djeca i upisi“ and „Izvještavanje i kontrola“ describe the address. The lesson „Mjesečno fakturisanje“ describes the Office Manager's work after the e-mail, as the Director described it (2026-11-28). The „potrebna potvrda“ mark is removed.
+
+**Count on a copy of the database (numbers only; the copy was deleted):**
+
+| Families | Count |
+|---|---|
+| Total | 371 |
+| Split | 6 (4 of them demo) |
+| Only „Ulica i broj“ (old workbook) | 353 |
+| Without an address | 12 |
+
+All split addresses are canonical.
+
+**Verified:**
+- cargo test 86/86, Vitest 399/399, tsc, eslint and build pass.
+- Migration 018 was applied to a copy of the real database without errors.
+
+**C-13:** the Director checked it in the app on 2026-11-28: „Sve radi“.

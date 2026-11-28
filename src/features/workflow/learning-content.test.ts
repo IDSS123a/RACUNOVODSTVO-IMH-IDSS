@@ -25,7 +25,7 @@ describe('„Uputstvo za rad“ names only what exists in the application', () =
       lesson.steps.flatMap((step) => [...step.text.matchAll(/„([^“]+)“/g)].map((m) => ({ lesson: lesson.id, name: m[1] ?? '', step }))),
     );
     // buttons that show a number or an amount: the stable part is listed instead
-    const dynamic = new Set(['Kreiraj … faktura', 'Primijeni …', 'Ispravljeno — biće spremljeno kao …', '+ Upis']);
+    const dynamic = new Set(['Kreiraj … faktura', 'Primijeni …', 'Ispravljeno — biće spremljeno kao …', '+ Upis', 'Na računu: …']);
     const unlisted = quoted.filter((q) => !dynamic.has(q.name) && !q.step.labels.includes(q.name)).map((q) => `${q.lesson}: ${q.name}`);
     expect(unlisted).toEqual([]);
   });

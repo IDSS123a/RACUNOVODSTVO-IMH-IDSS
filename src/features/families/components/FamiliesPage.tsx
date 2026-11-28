@@ -21,11 +21,12 @@ import { newGuardian } from '../factories';
 import { FamilyForm } from './FamilyForm';
 
 /** Families list with search; opens the family detail view. */
-export function FamiliesPage({ defaultYear }: { defaultYear: SchoolYear }): React.JSX.Element {
+export function FamiliesPage({ defaultYear, initialFamilyId = null }: { defaultYear: SchoolYear; initialFamilyId?: string | null }): React.JSX.Element {
   const loadFamilies = useCallback(() => listFamilies(), []);
   const families = useAsyncResult(loadFamilies);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  // a family opened from elsewhere (e.g. „Porodice s nepotpunom adresom“ in „Za provjeru“) opens directly
+  const [selected, setSelected] = useState<string | null>(initialFamilyId);
   const [duplicateDialog, askDuplicate] = useDuplicateGuard();
   const [creating, setCreating] = useState<Family | null>(null);
   // a family just created opens with the form for its first child (Director, 2026-11-21: fewest steps)
@@ -38,7 +39,8 @@ export function FamiliesPage({ defaultYear }: { defaultYear: SchoolYear }): Reac
     reloadFamilies();
   }, [reloadFamilies]);
   // the one „Nazad“ on top goes from an open family to this list (Director, 2026-11-28)
-  useBackStep(useMemo(() => (selected ? { label: 'na spisak porodica', go: closeFamily } : null), [selected, closeFamily]));
+  // a family opened from „Za provjeru“ goes straight back there (the page's own back route)
+  useBackStep(useMemo(() => (selected && selected !== initialFamilyId ? { label: 'na spisak porodica', go: closeFamily } : null), [selected, initialFamilyId, closeFamily]));
 
   const visible = useMemo(() => {
     if (families.state.status !== 'ready') return [];
@@ -75,7 +77,7 @@ export function FamiliesPage({ defaultYear }: { defaultYear: SchoolYear }): Reac
           <Button variant="outline" onClick={() => setBulk(true)}>
             <ListChecksIcon aria-hidden /> Dopuna podataka o djeci
           </Button>
-          <Button onClick={() => setCreating({ id: crypto.randomUUID(), displayName: '', address: '' })}>
+          <Button onClick={() => setCreating({ id: crypto.randomUUID(), displayName: '', address: '', street: '', postalCode: '', place: '', country: '' })}>
             <PlusIcon aria-hidden /> Nova porodica
           </Button>
         </div>

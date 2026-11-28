@@ -4,6 +4,7 @@ import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
 import { AuditLogPage } from '@/features/dashboard/components/AuditLogPage';
 import { FamiliesPage } from '@/features/families/components/FamiliesPage';
+import { listFamilies } from '@/features/families/repository';
 import { ReviewFindingsPage } from '@/features/legacy-import/components/ReviewFindingsPage';
 import { importFindingsOpenCount } from '@/features/legacy-import/repository';
 import { PriceListPage } from '@/features/price-lists/components/PriceListPage';
@@ -18,7 +19,10 @@ import { ENTITY_STYLE, TASKS, type Task } from '@/features/workflow/style';
 import { BackStepContext, type BackStep } from '../back-step';
 
 type DataPage = 'families' | 'price-lists' | 'audit' | 'settings' | 'review';
-type Route = { kind: 'home' } | { kind: 'task'; task: Task; entity: LegalEntityCode | null } | { kind: 'data'; page: DataPage; back: Route };
+type Route =
+  | { kind: 'home' }
+  | { kind: 'task'; task: Task; entity: LegalEntityCode | null }
+  | { kind: 'data'; page: DataPage; back: Route; familyId?: string };
 
 const DATA_PAGES: ReadonlyArray<{ id: DataPage; label: string; icon: typeof TableIcon }> = [
   { id: 'families', label: 'Porodice i djeca', icon: UsersIcon },
@@ -38,8 +42,10 @@ export function AppShell({ settings, onSettingsChanged }: { settings: Settings; 
   // the page's own step back (an open family → the list), else back to where the operator came from
   const [backStep, setBackStep] = useState<BackStep | null>(null);
   const refreshFindings = useCallback(async (): Promise<void> => {
-    const result = await importFindingsOpenCount();
-    if (result.success) setOpenFindings(result.data);
+    // open import findings plus families whose address is not complete yet (specs/registration-validation §D)
+    const [findings, families] = await Promise.all([importFindingsOpenCount(), listFamilies()]);
+    const incomplete = families.success ? families.data.filter((f) => f.addressIncomplete).length : 0;
+    if (findings.success) setOpenFindings(findings.data + incomplete);
   }, []);
   useEffect(() => {
     void refreshFindings();
@@ -47,7 +53,11 @@ export function AppShell({ settings, onSettingsChanged }: { settings: Settings; 
 
   const firstName = settings.operator.fullName.trim().split(/\s+/)[0] ?? '';
   const year = settings.activeSchoolYear as SchoolYear;
-  const openData = (page: DataPage) => setRoute((current) => ({ kind: 'data', page, back: current.kind === 'data' ? current.back : current }));
+  const openData = (page: DataPage, familyId?: string) =>
+    // a family opened from „Za provjeru“ goes back there; the top bar goes back to where the operator came from
+    setRoute((current) =>
+      familyId ? { kind: 'data', page, back: current, familyId } : { kind: 'data', page, back: current.kind === 'data' ? current.back : current },
+    );
   const flowEntity = route.kind === 'task' ? route.entity : null;
   const style = flowEntity ? ENTITY_STYLE[flowEntity] : null;
 
@@ -105,11 +115,11 @@ export function AppShell({ settings, onSettingsChanged }: { settings: Settings; 
               </Button>
             </div>
             <BackStepContext.Provider value={setBackStep}>
-            {route.page === 'families' && <FamiliesPage defaultYear={year} />}
+            {route.page === 'families' && <FamiliesPage key={route.familyId ?? 'list'} defaultYear={year} initialFamilyId={route.familyId ?? null} />}
             {route.page === 'price-lists' && <PriceListPage initialYear={year} />}
             {route.page === 'audit' && <AuditLogPage />}
             {route.page === 'settings' && <SettingsPage settings={settings} onSettingsChanged={onSettingsChanged} />}
-            {route.page === 'review' && <ReviewFindingsPage onChanged={() => void refreshFindings()} />}
+            {route.page === 'review' && <ReviewFindingsPage onChanged={() => void refreshFindings()} onOpenFamily={(id) => openData('families', id)} />}
             </BackStepContext.Provider>
           </div>
         )}

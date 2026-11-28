@@ -20,7 +20,7 @@ function enrolment(n: number, childId: string, program: Enrolment['program'], st
 
 function family(enrolments: Enrolment[]): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Test', address: 'Buka 1' },
+    family: { id: FAMILY, displayName: 'Test', address: 'Buka 1', street: '', postalCode: '', place: '', country: '' },
     guardians: [{ id: id(2), familyId: FAMILY, fullName: 'Majka Test', role: 'MOTHER', email: '', phone: '', iban: '', isPayer: true }],
     children: [
       { id: OLDER, familyId: FAMILY, firstName: 'Starija', lastName: 'Test', dateOfBirth: '2021-01-01', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false },

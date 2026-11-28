@@ -19,7 +19,7 @@ const FAMILY = id(1);
 
 function family(overrides: Partial<FamilyDetail> = {}): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Test', address: 'Buka 1, Sarajevo' },
+    family: { id: FAMILY, displayName: 'Test', address: 'Buka 1, Sarajevo', street: '', postalCode: '', place: '', country: '' },
     guardians: [{ id: id(2), familyId: FAMILY, fullName: 'Majka Test', role: 'MOTHER', email: '', phone: '', iban: '', isPayer: true }],
     children: [
       { id: id(10), familyId: FAMILY, firstName: 'Starija', lastName: 'Test', dateOfBirth: '2021-01-01', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false },

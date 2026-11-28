@@ -280,8 +280,27 @@ pub fn get_family(state: State<'_, AppStore>, family_id: String) -> AppResult<Fa
 pub fn save_family(state: State<'_, AppStore>, family: Family, guardians: Vec<Guardian>) -> AppResult<()> {
     let store = state.get()?;
     store.write(|tx| {
-        families::save_family(tx, &family, &guardians)?;
+        families::save_family_from_form(tx, &family, &guardians)?;
         repo::audit(tx, "UPSERT", "family", &family.id, &format!("{} guardians", guardians.len()))
+    })
+}
+
+/// „Porodice s nepotpunom adresom“: complete one family's address (specs/registration-validation §D); audit-logged
+/// without the address itself (BR-22).
+#[tauri::command]
+pub fn complete_family_address(
+    state: State<'_, AppStore>,
+    family_id: String,
+    street: String,
+    postal_code: String,
+    place: String,
+    country: String,
+) -> AppResult<()> {
+    let store = state.get()?;
+    let parts = crate::formats::AddressParts { street, postal_code, place, country };
+    store.write(|tx| {
+        families::complete_family_address(tx, &family_id, &parts)?;
+        repo::audit(tx, "ADDRESS_COMPLETED", "family", &family_id, "")
     })
 }
 

@@ -15,7 +15,7 @@ function enrolment(n: number, childId: string, program: Enrolment['program'], sc
 
 function family(childIds: string[], enrolments: Enrolment[]): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Test', address: '' },
+    family: { id: FAMILY, displayName: 'Test', address: '', street: '', postalCode: '', place: '', country: '' },
     guardians: [],
     children: childIds.map((c) => ({ id: c, familyId: FAMILY, firstName: 'Dijete', lastName: 'Test', dateOfBirth: '2018-01-01', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false })),
     enrolments,

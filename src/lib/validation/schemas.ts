@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   addressField,
+  squashSpaces,
   emailField,
   FORMAT,
   fullNameField,
@@ -21,6 +22,7 @@ import {
   requiredField,
   textField,
 } from './formats';
+import { ADDRESS_FORMAT, addressLine, HOME_COUNTRY, isAddressComplete, normalizeCountry, normalizePlace, normalizePostalCode, normalizeStreet, postalCodeMessage } from './address';
 
 /**
  * All Zod schemas of the application (Commander E-2: one file, imported everywhere).
@@ -157,7 +159,13 @@ export const GuardianSchema = z.object({
 export const FamilySchema = z.object({
   id: uuid,
   displayName: nonEmpty('unesite naziv porodice (npr. prezime)'),
+  /** The one line printed on invoices; the backend composes it from the parts on save (specs/registration-validation §D). */
   address: z.string().trim(),
+  /** The address in parts (migration 018); empty postal code or place = not yet complete. */
+  street: z.string(),
+  postalCode: z.string(),
+  place: z.string(),
+  country: z.string(),
 });
 
 export const ChildSchema = z.object({
@@ -194,6 +202,9 @@ export const FamilySummarySchema = z.object({
   displayName: z.string(),
   childCount: z.number().int().nonnegative(),
   payerName: z.string().nullable(),
+  /** No postal code or place yet: listed under „Porodice s nepotpunom adresom“ in „Za provjeru“. */
+  addressIncomplete: z.boolean(),
+  street: z.string(),
 });
 
 export const FamilyDetailSchema = z.object({
@@ -469,10 +480,36 @@ export const GuardianFormSchema = GuardianSchema.extend({
   iban: ibanField(),
 });
 
-export const FamilyFormSchema = FamilySchema.extend({
-  displayName: requiredField(normalizeName, `Neispravan naziv porodice. Dozvoljeno: ${FORMAT.name} (npr. Begić).`),
-  address: addressField(),
-});
+/**
+ * The family form (specs/registration-validation §D, D3): a complete address is normalized and checked part by part;
+ * a new family needs one, an existing family may keep an incomplete (not yet split) address.
+ */
+export function familyFormSchema(allowIncompleteAddress: boolean) {
+  return FamilySchema.extend({
+    displayName: requiredField(normalizeName, `Neispravan naziv porodice. Dozvoljeno: ${FORMAT.name} (npr. Begić).`),
+    country: z.string(),
+  }).transform((family, ctx) => {
+    const country = normalizeCountry(family.country || HOME_COUNTRY);
+    if (!country) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['country'], message: `Upišite naziv države (${ADDRESS_FORMAT.country}).` });
+      return z.NEVER;
+    }
+    const typed = { street: family.street, postalCode: family.postalCode, place: family.place, country };
+    if (!isAddressComplete(typed) && allowIncompleteAddress) {
+      const street = squashSpaces(family.street);
+      return { ...family, street, postalCode: squashSpaces(family.postalCode), place: squashSpaces(family.place), country, address: addressLine({ ...typed, street }) };
+    }
+    const street = normalizeStreet(family.street);
+    const postalCode = normalizePostalCode(family.postalCode, country);
+    const place = normalizePlace(family.place);
+    if (!street) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['street'], message: `Unesite ulicu i kućni broj ili „bb“ (${ADDRESS_FORMAT.street}).` });
+    if (!postalCode) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['postalCode'], message: postalCodeMessage(country) });
+    if (!place) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['place'], message: `Unesite mjesto, samo slovima (${ADDRESS_FORMAT.place}).` });
+    if (!street || !postalCode || !place) return z.NEVER;
+    const parts = { street, postalCode, place, country };
+    return { ...family, ...parts, address: addressLine(parts) };
+  });
+}
 
 export const ChildInputSchema = ChildSchema.extend({
   firstName: nameField(),

@@ -1,0 +1,42 @@
+{
+  "_": "One set of examples for the family address in parts (specs/registration-validation §D, M-7). Read by src/lib/validation/address.test.ts, src-tauri/src/formats.rs and the migration 018 test, so the TypeScript form, the Rust save and the SQL split cannot silently differ. Invented addresses only.",
+  "split": [
+    { "input": "Buka 13, 71000 Sarajevo", "street": "Buka 13", "postalCode": "71000", "place": "Sarajevo" },
+    { "input": "  Put života bb, 88000 Mostar, Bosna i Hercegovina ", "street": "Put života bb", "postalCode": "88000", "place": "Mostar" },
+    { "input": "Ulica Demo 5, stan 3, 89101 Trebinje, BiH", "street": "Ulica Demo 5, stan 3", "postalCode": "89101", "place": "Trebinje" },
+    { "input": "Ulica Demo 7, 70101 Jajce", "street": "Ulica Demo 7", "postalCode": "70101", "place": "Jajce" },
+    { "input": "Sarajevo", "street": "Sarajevo", "postalCode": "", "place": "" },
+    { "input": "", "street": "", "postalCode": "", "place": "" },
+    { "input": "Ulica Demo, 71000 Sarajevo", "street": "Ulica Demo, 71000 Sarajevo", "postalCode": "", "place": "" },
+    { "input": "Ulica Demo 1, Sarajevo", "street": "Ulica Demo 1, Sarajevo", "postalCode": "", "place": "" },
+    { "input": "Demo ulica 2, 10000 Zagreb, Hrvatska", "street": "Demo ulica 2, 10000 Zagreb, Hrvatska", "postalCode": "", "place": "" },
+    { "input": "Demostraße 3, 10115 Berlin", "street": "Demostraße 3, 10115 Berlin", "postalCode": "", "place": "" }
+  ],
+  "parts": [
+    { "street": "Buka 13", "postalCode": "71000", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": "Buka 13, 71000 Sarajevo" },
+    { "street": "Put života bb", "postalCode": "89101", "place": "Trebinje", "country": "Bosna i Hercegovina", "line": "Put života bb, 89101 Trebinje" },
+    { "street": "Ulica Demo 7", "postalCode": "70101", "place": "Jajce", "country": "Bosna i Hercegovina", "line": "Ulica Demo 7, 70101 Jajce" },
+    { "street": "Demo ulica 2", "postalCode": "10000", "place": "Zagreb", "country": "Hrvatska", "line": "Demo ulica 2, 10000 Zagreb, Hrvatska" },
+    { "street": "Demo ulica 4", "postalCode": "11000", "place": "Beograd", "country": "Srbija", "line": "Demo ulica 4, 11000 Beograd, Srbija" },
+    { "street": "Demo ulica 6", "postalCode": "81000", "place": "Podgorica", "country": "Crna Gora", "line": "Demo ulica 6, 81000 Podgorica, Crna Gora" },
+    { "street": "Demostraße 3", "postalCode": "80331", "place": "München", "country": "Njemačka", "line": "Demostraße 3, 80331 München, Njemačka" },
+    { "street": "Demo ulica 8", "postalCode": "1000", "place": "Ljubljana", "country": "Slovenija", "line": "Demo ulica 8, 1000 Ljubljana, Slovenija" },
+    { "street": "Demogasse 9", "postalCode": "1010", "place": "Wien", "country": "Austrija", "line": "Demogasse 9, 1010 Wien, Austrija" },
+    { "street": "Demostrasse 10", "postalCode": "8001", "place": "Zürich", "country": "Švicarska", "line": "Demostrasse 10, 8001 Zürich, Švicarska" },
+    { "street": "Demo Street 11", "postalCode": "SW1A 1AA", "place": "London", "country": "Velika Britanija", "line": "Demo Street 11, SW1A 1AA London, Velika Britanija" },
+    { "street": "Buka 13", "postalCode": "69999", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Buka 13", "postalCode": "90000", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Buka 13", "postalCode": "7100", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Buka", "postalCode": "71000", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Demo ulica 8", "postalCode": "10000", "place": "Ljubljana", "country": "Slovenija", "line": null },
+    { "street": "Demo ulica 2", "postalCode": "1000", "place": "Zagreb", "country": "Hrvatska", "line": null },
+    { "street": "Buka 13", "postalCode": "71000", "place": "Sarajevo 2", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Buka 13", "postalCode": "71000", "place": "", "country": "Bosna i Hercegovina", "line": null },
+    { "street": "Buka 13 <b>", "postalCode": "71000", "place": "Sarajevo", "country": "Bosna i Hercegovina", "line": null }
+  ],
+  "normalize": [
+    { "street": "  buka   13 ", "postalCode": "71 000", "place": "sarajevo", "country": "Bosna i Hercegovina", "line": "Buka 13, 71000 Sarajevo" },
+    { "street": "put života BB", "postalCode": "88000", "place": "MOSTAR", "country": "Bosna i Hercegovina", "line": "Put života bb, 88000 Mostar" },
+    { "street": "Demo street 11", "postalCode": "sw1a 1aa", "place": "london", "country": "velika britanija", "line": "Demo street 11, SW1A 1AA London, Velika Britanija" }
+  ]
+}

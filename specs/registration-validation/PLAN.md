@@ -90,4 +90,74 @@ Poseban PLAN nakon Direktorove provjere koraka 1.
 - Direktor je provjerio u aplikaciji (C-13).
 
 ## Korak 4 — D (adresa po dijelovima, migracija)
-Kao korak 2.
+
+*Direktor je odobrio plan i prijedloge D1–D3 (2026-11-28: „Da, odobravam“).*
+
+### Šta FAS vidi
+1. U obrascu porodice umjesto jednog polja „Adresa (za račune)“ su četiri polja, u jednom redu preko cijele širine:
+   - **„Ulica i broj“** (obavezno; mora imati broj ili „bb“, npr. „Buka 13“, „Put života bb“);
+   - **„Poštanski broj“** (obavezno);
+   - **„Mjesto“** (obavezno; veliko početno slovo, kao kod imena);
+   - **„Država“**: lista, zadano „Bosna i Hercegovina“.
+2. Ispod polja piše kako će adresa stajati na računu: „Na računu: Buka 13, 71000 Sarajevo“. Za drugu državu dodaje se država: „…, 10000 Zagreb, Hrvatska“.
+3. Na kartici porodice adresa se i dalje vidi u jednom redu. Ako je nepotpuna, piše crveno „Adresa nepotpuna — dopunite je“, a dugme vodi ravno u obrazac (jedan klik).
+4. „Za provjeru“ dobija dio **„Porodice s nepotpunom adresom“**: spisak porodica kojima migracija nije mogla podijeliti adresu. Klik otvara karticu porodice. Broj na dugmetu „Za provjeru“ uključuje i njih.
+   - **Dopuna (Direktor, 2026-11-28: „Tabela s dugmetom“):** brojanje je pokazalo 353 adrese sa samo „Ulica i broj“. Zato je to tabela preko cijele širine. U svakom redu su ulica, poštanski broj, mjesto, dugme „71000 Sarajevo“ (samo brzo popunjavanje) i „Spremi“. FAS sprema svaki red, a dopuna ide u „Dnevnik izmjena“.
+
+### Poštanski broj po državi
+| Država | Format | Primjer |
+|---|---|---|
+| Bosna i Hercegovina | 5 cifara, 70000–89999 | 71000, 88000, 89101 |
+| Hrvatska, Srbija, Crna Gora, Njemačka | 5 cifara | 10000, 11000, 81000, 80331 |
+| Slovenija, Austrija, Švicarska | 4 cifre | 1000, 1010, 8001 |
+| Druga država | slobodno, do 10 znakova | — |
+
+SPEC (§D) navodi „71000 … 89000“ za BiH. To bi odbilo npr. Trebinje (89101) i Jajce (70101). Prijedlog: **70000–89999** (pitanje D1).
+
+### Baza (migracija 018)
+- `families` dobija kolone `street`, `postal_code`, `place` i `country` (ISO kod, zadano `BA`).
+- Kolona `address` **ostaje**. U njoj je uvijek red za račun, sastavljen iz dijelova pri svakom spremanju (u Rustu). Zato se kod računa, PDF-a, DOCX-a i uvoza ne mijenja: svi i dalje čitaju `family.address`.
+- **Postojeće adrese** dijeli sama migracija, u SQL-u, bez nagađanja:
+  - adresa oblika „Ulica i broj, 71000 Mjesto“ dijeli se na ulicu, poštanski broj i mjesto, s državom `BA`. Uslov: zadnji dio počinje s 5 cifara i razmakom;
+  - ako je zadnji dio „Bosna i Hercegovina“ ili „BiH“, on se skida i dijeli se ostatak;
+  - sve ostalo (npr. samo „Sarajevo“, adresa bez poštanskog broja, strana adresa) ostaje cijelo u „Ulica i broj“, s praznim poštanskim brojem i mjestom. Takva porodica je na spisku „Porodice s nepotpunom adresom“.
+- „Nepotpuna adresa“ se **ne sprema** kao poseban podatak, nego se računa iz praznog poštanskog broja ili mjesta (M-7). Zato porodica nestaje sa spiska čim FAS dopuni adresu.
+- **Izdati računi se ne mijenjaju:** `buyer_address` na računu ostaje kakav je bio na dan izdavanja.
+- Rollback: nove kolone koristi samo obrazac, a `address` ostaje netaknut.
+
+### Pravila (jedno pravilo, jedno mjesto, M-7)
+- TypeScript (obrazac, nivo 1 i 2) i Rust (spremanje, nivo 3) imaju iste provjere dijelova i isto sastavljanje reda za račun. Oba jezika imaju **iste tabelarne testne primjere**.
+- Rust odbija nepotpunu ili neispravnu adresu pri spremanju porodice, i kad se zove mimo obrasca.
+- **Postojeća porodica s nepotpunom adresom** može se i dalje spremiti, npr. kad se mijenja samo naziv. Inače FAS ne bi mogao raditi s njom dok ne nađe adresu. Nova porodica mora imati potpunu adresu (pitanje D3).
+- Za porodicu bez adrese račun se i dalje ne izdaje, kao do sada.
+
+### Testovi
+- **Migracija 018**, na bazi s primjerima:
+  - „Buka 13, 71000 Sarajevo“;
+  - „Put života bb, 88000 Mostar, Bosna i Hercegovina“;
+  - samo „Sarajevo“;
+  - prazna adresa;
+  - strana adresa.
+
+  Svaki primjer se podijeli ili ostane cijel, kako piše gore. `address` i `buyer_address` ostaju nepromijenjeni.
+- Provjere dijelova i sastavljanje reda za račun: isti primjeri u TS-u i Rustu, za svaku državu iz tabele.
+- Backend odbija novu porodicu s nepotpunom adresom.
+- **Prije izrade:** na kopiji baze u scratchpadu prebrojim adrese koje će se podijeliti i one koje ostaju za dopunu. Ispisujem samo brojeve, bez ličnih podataka. Direktor dobija te brojeve prije C-13.
+
+### Šta ostaje kako jeste
+- Adresa ustanove u „Postavke“ (zaglavlje računa) ostaje jedno polje.
+- Uvoz iz starog Excela upisuje adresu kao tekst, a dijeli se po istom pravilu kao u migraciji.
+- Nema nove biblioteke (M-12) ni novih ličnih podataka (M4).
+
+### Pitanja za Direktora (prije izrade)
+| # | Pitanje | Prijedlog |
+|---|---|---|
+| D1 | Raspon poštanskih brojeva za BiH | **70000–89999**. SPEC kaže 71000–89000, što bi odbilo Trebinje i Jajce. |
+| D2 | Koje države u listi? | BiH, Hrvatska, Srbija, Crna Gora, Slovenija, Austrija, Njemačka, Švicarska i „Druga država“. |
+| D3 | Postojeća porodica s nepotpunom adresom | Može se spremiti. Ima crvenu napomenu i stoji na spisku u „Za provjeru“ dok se adresa ne dopuni. |
+
+### Gotovo kada
+- Sve adrese oblika „…, 71000 Sarajevo“ podijeljene su bez gubitka, a ostale su na spisku za dopunu.
+- Izdati računi su nepromijenjeni, a novi računi imaju adresu u istom obliku kao do sada.
+- Backend odbija novu porodicu s neispravnom adresom.
+- Direktor je provjerio u aplikaciji (C-13).

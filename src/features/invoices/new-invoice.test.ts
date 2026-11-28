@@ -16,7 +16,7 @@ function enrolment(n: number, program: Enrolment['program'], schoolYear: string,
 
 function family(enrolments: Enrolment[]): FamilyDetail {
   return {
-    family: { id: FAMILY, displayName: 'Aljović', address: 'Džemala Bijedića 160, 71000 Sarajevo' },
+    family: { id: FAMILY, displayName: 'Aljović', address: 'Džemala Bijedića 160, 71000 Sarajevo', street: '', postalCode: '', place: '', country: '' },
     guardians: [{ id: id(2), familyId: FAMILY, fullName: 'Kupac Test', role: 'FATHER', email: '', phone: '', iban: '', isPayer: true }],
     children: [{ id: CHILD, familyId: FAMILY, firstName: 'Zoi', lastName: 'Test', dateOfBirth: '2023-03-03', residency: 'DOMESTIC', citizenBih: true, residenceKs: true, importReview: false }],
     enrolments,

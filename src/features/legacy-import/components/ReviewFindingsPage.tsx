@@ -11,6 +11,7 @@ import { FINDING_CATEGORIES, SEVERITY_LABEL, type FindingCategory } from '../dia
 import { listImportFindings, resolveImportFinding, type ImportFindingRow } from '../repository';
 import { invoiceBalance } from '@/features/invoices/credit-notes';
 import { getInvoice, linkLegacyCreditNote, listInvoices, type InvoiceSummary } from '@/features/invoices/repository';
+import { IncompleteAddressTable } from '@/features/families/components/IncompleteAddressTable';
 
 const titleOf = (category: string): string => FINDING_CATEGORIES[category as FindingCategory]?.title ?? category;
 
@@ -18,7 +19,7 @@ const titleOf = (category: string): string => FINDING_CATEGORIES[category as Fin
  * „Za provjeru“: findings of the legacy import, resolved gradually after go-live (Director, Q4).
  * Each open finding is marked resolved with a note; the change is audited in the backend (BR-30).
  */
-export function ReviewFindingsPage({ onChanged }: { onChanged?: () => void }): React.JSX.Element {
+export function ReviewFindingsPage({ onChanged, onOpenFamily }: { onChanged?: () => void; onOpenFamily?: (familyId: string) => void }): React.JSX.Element {
   const [rows, setRows] = useState<ImportFindingRow[] | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -66,6 +67,7 @@ export function ReviewFindingsPage({ onChanged }: { onChanged?: () => void }): R
   const open = rows?.filter((r) => !r.resolvedAt && r.severity !== 'INFO').length ?? 0;
   return (
     <div className="grid gap-6">
+      <IncompleteAddressTable onOpenFamily={onOpenFamily} onChanged={onChanged} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Za provjeru — nalazi uvoza</h1>
@@ -219,3 +221,4 @@ function LinkCreditNote({ creditNoteId, onLinked }: { creditNoteId: string; onLi
     </div>
   );
 }
+

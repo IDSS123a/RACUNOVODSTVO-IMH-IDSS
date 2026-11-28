@@ -25,3 +25,14 @@
 - [x] 3. tsc, eslint, Vitest, build; DL zapis.
 - [x] 4. Direktorova provjera u aplikaciji (C-13): „Sve radi“ (2026-11-28).
 - [ ] 5. Commit; push, PR i spajanje uz Direktorovo odobrenje.
+
+# TASKS — korak 4: D (adresa po dijelovima, migracija)
+
+- [x] 0. Direktor odobrava PLAN i odgovara na D1–D3.
+- [x] 1. Brojanje adresa na kopiji baze (samo brojevi).
+- [x] 2. Migracija 018 i testovi migracije.
+- [x] 3. Pravila dijelova adrese i red za račun, TS i Rust, isti primjeri.
+- [x] 4. Obrazac porodice (četiri polja, „Na računu: …“), kartica porodice i „Porodice s nepotpunom adresom“ u „Za provjeru“ — tabela s dugmetom „71000 Sarajevo“ (Direktor, 2026-11-28).
+- [x] 5. tsc, eslint, Vitest, cargo test, build; DL-P043; uputstvo za rad.
+- [x] 6. Direktorova provjera u aplikaciji (C-13): „Sve radi“ (2026-11-28).
+- [ ] 7. Commit; push, PR i spajanje uz Direktorovo odobrenje.
