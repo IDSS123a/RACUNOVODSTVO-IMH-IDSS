@@ -15,6 +15,7 @@ import { BillingFlow } from '@/features/workflow/components/BillingFlow';
 import { OtherFlow } from '@/features/workflow/components/OtherFlow';
 import { EntityPicker, HomeScreen, ReportsFlow } from '@/features/workflow/components/Screens';
 import { ENTITY_STYLE, TASKS, type Task } from '@/features/workflow/style';
+import { BackStepContext, type BackStep } from '../back-step';
 
 type DataPage = 'families' | 'price-lists' | 'audit' | 'settings' | 'review';
 type Route = { kind: 'home' } | { kind: 'task'; task: Task; entity: LegalEntityCode | null } | { kind: 'data'; page: DataPage; back: Route };
@@ -34,6 +35,8 @@ const DATA_PAGES: ReadonlyArray<{ id: DataPage; label: string; icon: typeof Tabl
 export function AppShell({ settings, onSettingsChanged }: { settings: Settings; onSettingsChanged: () => void }): React.JSX.Element {
   const [route, setRoute] = useState<Route>({ kind: 'home' });
   const [openFindings, setOpenFindings] = useState(0);
+  // the page's own step back (an open family → the list), else back to where the operator came from
+  const [backStep, setBackStep] = useState<BackStep | null>(null);
   const refreshFindings = useCallback(async (): Promise<void> => {
     const result = await importFindingsOpenCount();
     if (result.success) setOpenFindings(result.data);
@@ -97,15 +100,17 @@ export function AppShell({ settings, onSettingsChanged }: { settings: Settings; 
         {route.kind === 'data' && (
           <div className="grid gap-4">
             <div>
-              <Button variant="outline" onClick={() => setRoute(route.back)}>
-                <ArrowLeftIcon aria-hidden /> Nazad
+              <Button variant="outline" onClick={() => (backStep ? backStep.go() : setRoute(route.back))}>
+                <ArrowLeftIcon aria-hidden /> {backStep ? `Nazad ${backStep.label}` : 'Nazad'}
               </Button>
             </div>
+            <BackStepContext.Provider value={setBackStep}>
             {route.page === 'families' && <FamiliesPage defaultYear={year} />}
             {route.page === 'price-lists' && <PriceListPage initialYear={year} />}
             {route.page === 'audit' && <AuditLogPage />}
             {route.page === 'settings' && <SettingsPage settings={settings} onSettingsChanged={onSettingsChanged} />}
             {route.page === 'review' && <ReviewFindingsPage onChanged={() => void refreshFindings()} />}
+            </BackStepContext.Provider>
           </div>
         )}
       </main>

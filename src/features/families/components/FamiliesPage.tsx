@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { SchoolYear } from '@/features/price-lists/types';
 import { useAsyncResult } from '@/lib/use-async-result';
+import { useBackStep } from '@/features/shell/back-step';
 import { loadAllFamilyDetails, saveFamilyWithGuardians } from '../actions';
 import { familyDuplicates } from '../duplicates';
 import { confirmNotDuplicate } from '../repository';
@@ -30,6 +31,14 @@ export function FamiliesPage({ defaultYear }: { defaultYear: SchoolYear }): Reac
   // a family just created opens with the form for its first child (Director, 2026-11-21: fewest steps)
   const [firstChildOf, setFirstChildOf] = useState<string | null>(null);
   const [bulk, setBulk] = useState(false);
+  const reloadFamilies = families.reload;
+  const closeFamily = useCallback(() => {
+    setSelected(null);
+    setFirstChildOf(null);
+    reloadFamilies();
+  }, [reloadFamilies]);
+  // the one „Nazad“ on top goes from an open family to this list (Director, 2026-11-28)
+  useBackStep(useMemo(() => (selected ? { label: 'na spisak porodica', go: closeFamily } : null), [selected, closeFamily]));
 
   const visible = useMemo(() => {
     if (families.state.status !== 'ready') return [];
@@ -50,11 +59,7 @@ export function FamiliesPage({ defaultYear }: { defaultYear: SchoolYear }): Reac
         familyId={selected}
         defaultYear={defaultYear}
         startWithNewChild={firstChildOf}
-        onBack={() => {
-          setSelected(null);
-          setFirstChildOf(null);
-          families.reload();
-        }}
+        onBack={closeFamily}
       />
     );
   }

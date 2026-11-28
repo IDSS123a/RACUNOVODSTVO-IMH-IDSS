@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftIcon, CalendarRangeIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { CalendarRangeIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ErrorBlock, LoadingBlock } from '@/components/feedback';
 import { useConfirm } from '@/components/confirm-dialog';
@@ -131,9 +131,7 @@ export function FamilyDetailView({
       {duplicateDialog}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" aria-label="Nazad na listu porodica" onClick={onBack}>
-            <ArrowLeftIcon aria-hidden />
-          </Button>
+          {/* back to the list: the one „Nazad“ on top of the page (Director, 2026-11-28: two buttons were confusing) */}
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{family.displayName}</h1>
             <p className="text-sm text-muted-foreground">{family.address || 'Adresa nije unesena'}</p>
