@@ -368,6 +368,23 @@ pub fn delete_enrolment(state: State<'_, AppStore>, enrolment_id: String) -> App
     })
 }
 
+/// The first day a family may be anonymised (20 years after its newest invoice); None = no invoice.
+#[tauri::command]
+pub fn family_anonymisable_from(state: State<'_, AppStore>, family_id: String) -> AppResult<Option<String>> {
+    let store = state.get()?;
+    store.read(|c| families::anonymisable_from(c, &family_id))
+}
+
+/// „Anonimiziraj porodicu“ (specs/gdpr G2/G3); audit-logged with the family id only.
+#[tauri::command]
+pub fn anonymise_family(state: State<'_, AppStore>, family_id: String, today: String) -> AppResult<()> {
+    let store = state.get()?;
+    store.write(|tx| {
+        families::anonymise_family(tx, &family_id, &today)?;
+        repo::audit(tx, "ANONYMISE", "family", &family_id, "")
+    })
+}
+
 #[tauri::command]
 pub fn delete_family(state: State<'_, AppStore>, family_id: String) -> AppResult<()> {
     let store = state.get()?;

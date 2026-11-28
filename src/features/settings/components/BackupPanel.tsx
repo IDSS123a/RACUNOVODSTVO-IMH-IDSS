@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpenIcon, HardDriveDownloadIcon, RotateCcwIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { createBackup, restoreBackup, saveSettings, type Settings } from '../repository';
+import { listAuditLog } from '@/features/dashboard/repository';
 import { Field } from './OperatorForm';
 
 /**
@@ -26,6 +27,16 @@ const RECOVERY_KEY = /^[A-Za-z0-9+/]{43}=$/;
 
 export function BackupPanel({ settings, onSettingsSaved }: { settings: Settings; onSettingsSaved: () => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false);
+  // when the last encrypted backup was made (specs/gdpr; „Dnevnik izmjena“ records every backup)
+  const [lastBackup, setLastBackup] = useState<string | null | undefined>(undefined);
+  const loadLastBackup = useCallback(async (): Promise<void> => {
+    const page = await listAuditLog({ from: null, to: null, category: 'SYSTEM', search: null, limit: 500, offset: 0 });
+    setLastBackup(page.success ? (page.data.entries.find((e) => e.action === 'BACKUP')?.at ?? null) : null);
+  }, []);
+  useEffect(() => {
+    void loadLastBackup();
+  }, [loadLastBackup]);
+  const backupDays = lastBackup ? Math.floor((Date.now() - Date.parse(lastBackup)) / 86_400_000) : null;
   const [restoreFile, setRestoreFile] = useState<string | null>(null);
   const [recoveryKey, setRecoveryKey] = useState('');
   const keyInvalid = recoveryKey.trim() !== '' && !RECOVERY_KEY.test(recoveryKey.replace(/\s/g, ''));
@@ -47,6 +58,7 @@ export function BackupPanel({ settings, onSettingsSaved }: { settings: Settings;
       const result = await createBackup(settings.backupFolder);
       if (result.success) {
         toast.success(`Šifrovana kopija je napravljena (${formatBytes(result.data.bytes)}, ${formatDateTime(result.data.createdAt)}).`);
+        void loadLastBackup();
       } else toast.error(result.error);
     } finally {
       setBusy(false);
@@ -92,6 +104,11 @@ export function BackupPanel({ settings, onSettingsSaved }: { settings: Settings;
           <HardDriveDownloadIcon aria-hidden /> {busy ? 'Pravim kopiju…' : 'Napravi rezervnu kopiju'}
         </Button>
       </div>
+      {lastBackup !== undefined && (
+        <p className={`text-sm font-medium ${backupDays === null || backupDays > 7 ? 'text-destructive' : ''}`}>
+          {lastBackup === null ? 'Posljednja rezervna kopija: još nijedna — napravite je sada.' : `Posljednja rezervna kopija: ${formatDateTime(lastBackup)}${backupDays !== null && backupDays > 7 ? ` (prije ${backupDays} dana — napravite novu)` : ''}.`}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         Kopije su šifrovane. Preporuka: folder na mrežnom disku ili OneDrive, kopija na kraju svakog radnog dana.
       </p>

@@ -67,6 +67,8 @@ pub fn run() {
             commands::confirm_enrolment_age,
             commands::complete_family_address,
             commands::correct_invoice,
+            commands::family_anonymisable_from,
+            commands::anonymise_family,
             commands::confirm_not_duplicate,
             commands::save_family,
             commands::save_child,

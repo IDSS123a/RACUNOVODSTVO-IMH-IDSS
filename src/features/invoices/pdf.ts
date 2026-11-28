@@ -877,3 +877,76 @@ export function invoiceFileName(number: string, childName: string): string {
   const child = asciiName(childName);
   return `${number.replace(/[^A-Za-z0-9-]+/g, '-')}${child ? `_${child}` : ''}.pdf`;
 }
+
+/**
+ * „Izvoz podataka porodice…“ for the parent (specs/gdpr G4): the sections of `familyDataSections` as tables on the
+ * institution's letterhead. Column widths follow the longest text of each column; long text wraps.
+ */
+export async function renderDataSectionsPdf(
+  institution: Institution,
+  title: string,
+  subtitle: string,
+  sections: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyArray<ReadonlyArray<string | number | null>> }>,
+  assets: PdfAssets,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  const [regular, bold, logo] = await Promise.all([doc.embedFont(assets.regularFont), doc.embedFont(assets.boldFont), doc.embedPng(assets.logoPng)]);
+  doc.setTitle(title);
+  doc.setAuthor(institution.shortName);
+  doc.setCreator('Fakturisanje IMH & IDSS');
+  doc.setProducer('Fakturisanje IMH & IDSS (pdf-lib)');
+  doc.setLanguage('bs');
+
+  const w = new Writer(doc, regular, bold);
+  drawLetterhead(w, institution, logo);
+  w.text(title, MARGIN, { size: 14, bold: true });
+  w.y -= 16;
+  for (const line of wrapText(subtitle, w.regular, 9, CONTENT_WIDTH)) {
+    w.text(line, MARGIN, { size: 9, color: MUTED });
+    w.y -= 12;
+  }
+  w.y -= 8;
+
+  const size = 7.5;
+  const lineHeight = 9.5;
+  for (const section of sections) {
+    const [header, ...rows] = section.rows.map((row) => row.map((cell) => (cell === null ? '' : String(cell))));
+    if (!header) continue;
+    w.ensure(40);
+    w.text(section.title, MARGIN, { size: 10.5, bold: true });
+    w.y -= 14;
+    if (rows.length === 0) {
+      w.text('— nema podataka —', MARGIN, { size, color: MUTED });
+      w.y -= 16;
+      continue;
+    }
+    // widths by the longest text of each column (at least the header), scaled to the content width
+    const longest = header.map((h, c) => Math.min(60, Math.max(h.length, ...rows.map((r) => (r[c] ?? '').length), 4)));
+    const total = longest.reduce((a, b) => a + b, 0);
+    const widths = longest.map((l) => (l / total) * CONTENT_WIDTH);
+    const drawRow = (cells: ReadonlyArray<string>, isHeader: boolean): void => {
+      const font = isHeader ? w.bold : w.regular;
+      const wrapped = widths.map((width, c) => wrapText(cells[c] ?? '', font, size, width - 4));
+      const height = Math.max(1, ...wrapped.map((l) => l.length)) * lineHeight + 3;
+      w.ensure(height + 4, () => undefined);
+      let x = MARGIN;
+      wrapped.forEach((lines, c) => {
+        lines.forEach((line, i) => w.text(line, x + 1, { y: w.y - i * lineHeight, size, bold: isHeader }));
+        x += widths[c] ?? 0;
+      });
+      w.y -= height;
+      w.rule(w.y + lineHeight - 3);
+    };
+    drawRow(header, true);
+    for (const row of rows) drawRow(row, false);
+    w.y -= 12;
+  }
+
+  const pages = doc.getPages();
+  pages.forEach((page, index) => {
+    page.drawLine({ start: { x: MARGIN, y: MARGIN + 10 }, end: { x: PAGE.width - MARGIN, y: MARGIN + 10 }, thickness: 0.6, color: RULE });
+    page.drawText(`${institution.shortName} · ${title} · strana ${index + 1}/${pages.length}`, { x: MARGIN, y: MARGIN, size: 7, font: w.regular, color: MUTED });
+  });
+  return doc.save();
+}

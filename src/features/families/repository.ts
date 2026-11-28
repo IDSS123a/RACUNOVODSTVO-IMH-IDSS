@@ -65,6 +65,16 @@ export function completeFamilyAddress(familyId: string, parts: AddressParts): Pr
   return call('complete_family_address', Nothing, { familyId, ...parts });
 }
 
+/** The first day the family may be anonymised (20 years after its newest invoice, G2); null = it has no invoice. */
+export function familyAnonymisableFrom(familyId: string): Promise<Result<string | null>> {
+  return call('family_anonymisable_from', z.string().nullable(), { familyId });
+}
+
+/** „Anonimiziraj porodicu“ (specs/gdpr): parents, buyer and payer names; the children stay (G3). */
+export function anonymiseFamily(familyId: string, today: string): Promise<Result<null>> {
+  return call('anonymise_family', Nothing, { familyId, today });
+}
+
 /** „Potvrdi upis“: the operator confirms an enrolment outside the usual age (Director, 2026-11-28); audit-logged. */
 export function confirmEnrolmentAge(enrolmentId: string, on: string): Promise<Result<null>> {
   return call('confirm_enrolment_age', Nothing, { enrolmentId, on });

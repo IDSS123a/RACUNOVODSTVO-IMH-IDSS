@@ -47,6 +47,9 @@ export function ChildInvoiceList({
                 {c.number} {formatKM(c.total)} ({formatDate(c.issueDate)})
               </button>
             ))}
+            {/* „Ispravi fakturu“ (DL-P044): the old invoice points to the one that replaced it, and back */}
+            {invoice.correctedByNumber && <span className="text-muted-foreground">→ zamijenjena fakturom {invoice.correctedByNumber}</span>}
+            {invoice.correctsNumber && <span className="text-muted-foreground">ispravka fakture {invoice.correctsNumber}</span>}
             <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onPdf(invoice.id)}>
               <FileTextIcon aria-hidden /> PDF
             </Button>

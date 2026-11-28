@@ -258,6 +258,57 @@ pub fn save_family_from_form(tx: &Transaction, family: &Family, guardians: &[Gua
     save_family(tx, family, guardians)
 }
 
+/// Years invoices, credit notes and payments are kept (Director, 2026-11-28, G2; BR-21).
+pub const RETENTION_YEARS: i32 = 20;
+
+pub const ANONYMISED: &str = "Anonimizirano";
+
+/// The first day a family may be anonymised: 20 years after its newest invoice (None = it has no invoice).
+pub fn anonymisable_from(conn: &Connection, family_id: &str) -> AppResult<Option<String>> {
+    let newest: Option<String> = conn.query_row("SELECT max(issue_date) FROM invoices WHERE family_id = ?1", params![family_id], |r| r.get(0))?;
+    Ok(newest.map(|date| {
+        let year: i32 = date[..4].parse().unwrap_or(0);
+        let (month, day) = (&date[5..7], &date[8..10]);
+        // 29 February has no anniversary in most years: the next day
+        let day = if month == "02" && day == "29" { "28" } else { day };
+        format!("{:04}-{month}-{day}", year + RETENTION_YEARS)
+    }))
+}
+
+/// „Anonimiziraj porodicu“ (specs/gdpr; Director, 2026-11-28: G2 20 years, G3 child data permanent): after the
+/// retention period the names, contacts and IBAN of the parents, the street and the buyer and payer names on
+/// invoices and payments become „Anonimizirano“. Amounts, numbers, dates, postal code and place stay for the books;
+/// the children are never touched. A family without invoices is deleted instead („Obriši“).
+pub fn anonymise_family(tx: &Transaction, family_id: &str, today: &str) -> AppResult<()> {
+    let Some(from) = anonymisable_from(tx, family_id)? else {
+        return Err(AppError::Conflict("porodica nema računa — koristite „Obriši“".into()));
+    };
+    if today < from.as_str() {
+        return Err(AppError::Conflict(format!(
+            "rok čuvanja od {RETENTION_YEARS} godina još traje — porodica se može anonimizirati od {}.{}.{}.",
+            &from[8..10],
+            &from[5..7],
+            &from[..4]
+        )));
+    }
+    let changed = tx.execute(
+        "UPDATE families SET display_name = ?2, street = ?2, address = ?2 || CASE WHEN postal_code <> '' OR place <> ''
+           THEN ', ' || trim(postal_code || ' ' || place) ELSE '' END WHERE id = ?1",
+        params![family_id, ANONYMISED],
+    )?;
+    if changed != 1 {
+        return Err(AppError::NotFound("porodica ne postoji".into()));
+    }
+    tx.execute("UPDATE guardians SET full_name = ?2, email = '', phone = '', iban = '' WHERE family_id = ?1", params![family_id, ANONYMISED])?;
+    tx.execute("UPDATE invoices SET buyer_name = ?2, buyer_address = ?2 WHERE family_id = ?1", params![family_id, ANONYMISED])?;
+    tx.execute(
+        "UPDATE payments SET payer_name = ?2 WHERE invoice_id IN (SELECT id FROM invoices WHERE family_id = ?1)",
+        params![family_id, ANONYMISED],
+    )?;
+    tx.execute("UPDATE prepayments SET payer_name = ?2 WHERE family_id = ?1", params![family_id, ANONYMISED])?;
+    Ok(())
+}
+
 /// „Za provjeru“ → „Porodice s nepotpunom adresom“ (Director, 2026-11-28: „Tabela s dugmetom“): the operator completes
 /// one family's address in place; only a complete, canonical address is accepted. Guardians and name are not touched.
 pub fn complete_family_address(tx: &Transaction, family_id: &str, parts: &crate::formats::AddressParts) -> AppResult<()> {
@@ -914,5 +965,39 @@ mod tests {
         assert_eq!(saved.family.address, "Buka 13, 71000 Sarajevo");
         assert_eq!(saved.guardians.len(), 1, "guardians are not touched");
         assert!(!list_families(&tx).unwrap()[0].address_incomplete);
+    }
+
+    /// specs/gdpr G2/G3: only after 20 years from the newest invoice; the children and every amount stay.
+    #[test]
+    fn a_family_is_anonymised_only_after_twenty_years_and_the_children_stay() {
+        let mut conn = db();
+        let tx = conn.transaction().unwrap();
+        save_family(&tx, &Family { address: "Buka 13, 71000 Sarajevo".into(), ..family() }, &[guardian("g1", true)]).unwrap();
+        save_child(&tx, &child("c1")).unwrap();
+        assert!(anonymise_family(&tx, F, "2050-01-01").is_err(), "no invoice: deleted instead");
+        tx.execute_batch(&format!(
+            "INSERT INTO invoices(id, number, entity, kind, family_id, child_id, buyer_name, buyer_address, issue_date, due_date,
+                                  period_from, period_to, total_fenings, status, created_at)
+               VALUES ('i', 'IMH-1/26', 'IMH', 'OTHER', '{F}', 'c1', 'Roditelj A', 'Buka 13, 71000 Sarajevo', '2026-11-10', '2026-11-20',
+                       '2026-11-01', '2026-11-30', 5000, 'ISSUED', 'x');
+             INSERT INTO payments(id, invoice_id, paid_on, amount, payer_name, created_at) VALUES ('p', 'i', '2026-11-12', 5000, 'Baka A', 'x');"
+        ))
+        .unwrap();
+        assert_eq!(anonymisable_from(&tx, F).unwrap().as_deref(), Some("2046-11-10"));
+        let refused = anonymise_family(&tx, F, "2046-11-09").unwrap_err().to_string();
+        assert!(refused.contains("10.11.2046."), "{refused}");
+        anonymise_family(&tx, F, "2046-11-10").unwrap();
+
+        let detail = get_family(&tx, F).unwrap().unwrap();
+        assert_eq!((detail.family.display_name.as_str(), detail.family.address.as_str()), (ANONYMISED, "Anonimizirano, 71000 Sarajevo"));
+        assert_eq!((detail.guardians[0].full_name.as_str(), detail.guardians[0].iban.as_str()), (ANONYMISED, ""));
+        assert_eq!(detail.children, vec![child("c1")], "child data is kept permanently (G3)");
+        let (buyer, total, payer, amount): (String, i64, String, i64) = tx
+            .query_row("SELECT i.buyer_name, i.total_fenings, p.payer_name, p.amount FROM invoices i JOIN payments p ON p.invoice_id = i.id", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!((buyer.as_str(), total, payer.as_str(), amount), (ANONYMISED, 5000, ANONYMISED, 5000));
+        assert!(!list_families(&tx).unwrap()[0].address_incomplete, "not listed for completion");
     }
 }
