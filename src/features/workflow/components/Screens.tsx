@@ -5,11 +5,13 @@ import { ExportPanel } from '@/features/reports/components/ExportPanel';
 import type { LegalEntityCode } from '@/features/price-lists/types';
 import { ENTITY_LOGO } from '@/features/settings/logos';
 import { ENTITY_STYLE, TASKS, type Task } from '../style';
+import { LearningCenter } from './LearningCenter';
 
 /** „Dobar dan, <ime>. Šta ćemo danas raditi?“ (DEFINICIJA-APLIKACIJE §4). The name comes from the operator profile. */
 export function HomeScreen({ firstName, onTask }: { firstName: string; onTask: (task: Task) => void }): React.JSX.Element {
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-8 py-4">
+    // edge to edge on the whole screen (DEFINICIJA §4); the guide fills the free space under the cards (2026-11-28)
+    <div className="flex min-h-full w-full flex-col gap-6 py-2">
       <header>
         <h1 className="text-3xl font-semibold tracking-tight">Dobar dan{firstName ? `, ${firstName}` : ''}.</h1>
         <p className="mt-1 text-lg text-muted-foreground">Šta ćemo danas raditi?</p>
@@ -34,6 +36,7 @@ export function HomeScreen({ firstName, onTask }: { firstName: string; onTask: (
           );
         })}
       </div>
+      <LearningCenter />
     </div>
   );
 }

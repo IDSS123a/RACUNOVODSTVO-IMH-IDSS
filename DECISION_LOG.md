@@ -1233,6 +1233,51 @@
 
 **Verified:** Vitest 370/370, tsc, eslint and build pass. **The Director checked it in the running app (2026-11-28, C-13): „Sve radi“** („→ Ispisan“ asks first; cancelled).
 
+
+## DL-P042 — „Uputstvo za rad“ on the home screen (Operator Learning Center)
+
+**Source:** Director, 2026-11-28: an interactive guide for the operator in the empty space under the three task cards. Phase 1 was an audit only. Then the Director chose the language („Na bosanskom jeziku“) and approved the implementation.
+
+**Decision:**
+- Under the three cards of „Početna“ is a compact „Uputstvo za rad“ with 8 lessons:
+  - how the app is organised;
+  - monthly invoicing A–E;
+  - other invoicing A–C;
+  - payment and remainder notice;
+  - payment without an invoice;
+  - storno;
+  - families, children and enrolments;
+  - reporting and control.
+- The lesson cards move slowly from right to left (18 px/s, seamless loop). The movement stops:
+  - on hover;
+  - on keyboard focus;
+  - while a lesson is open;
+  - after „Prethodna“ / „Sljedeća“.
+  Controls: Previous, Play/Pause, Next, „Ispočetka“, and „Automatsko kretanje“, which is remembered per computer in browser storage. A card reached with Tab comes into view; the arrow keys move the strip.
+- A click on a card opens the lesson's numbered steps in the existing dialog, with „Prethodna lekcija“, „Zatvori“ and „Sljedeća lekcija“. Esc and X close it.
+- With `prefers-reduced-motion` there is no movement and no Play or auto-play; Previous and Next move the strip without animation.
+- **Only what exists:** every button, field or title named in a step is listed in its `labels`. `learning-content.test.ts` fails when one no longer exists in the code, or when a quoted name is not listed. What happens after the e-mail reaches the Office Manager is outside the app and is marked „potrebna potvrda“.
+- Existing components and theme colours only; no library, no data, no backend. One line in `Screens.tsx`.
+
+**Verified:**
+- Vitest 373/373, tsc, eslint and build pass.
+- In the browser, on a temporary preview page that was deleted afterwards:
+  - movement, and the pause on hover and on Tab focus, with movement resuming afterwards;
+  - Next, Previous and the wrap-around;
+  - Play and Pause, „Ispočetka“, and the auto-play toggle with its stored value;
+  - the dialog opens from a click and from Enter, moves to the next lesson, and closes with „Zatvori“ and Esc;
+  - reduced motion: no movement and no Play;
+  - phone width 375 px: no horizontal page scroll.
+
+**Amendment 1 (the same day), Director: „Zašto ne poštuješ moju raniju instrukciju: … od ruba do ruba preko cijelog ekrana. Cijela traka sa uputama mora biti znatno veća“:**
+- The home screen is now edge to edge, like every other screen (AppShell: „Edge to edge on every screen“). Before, it was a narrow centred column (`max-w-5xl`), against that rule.
+- The guide fills all the free height under the three cards, with a minimum of 20rem.
+- The lesson cards are much larger (26rem on wide screens; title text-xl). Each card already shows the lesson's numbered steps, faded at the bottom, and „Otvori lekciju →“.
+- Speed is 22 px/s.
+- Checked in the browser at 1366×768 and 1920×1080: no page scroll, the strip reaches both edges, and Next, Previous and the dialog still work.
+
+**The Director checked it in the running app (2026-11-28, C-13): „odlično“.**
+
 ---
 
 *Commander v1.8.1 — IDSS123a Organisation*
