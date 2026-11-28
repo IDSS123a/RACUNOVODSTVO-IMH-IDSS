@@ -745,7 +745,7 @@
 **Verified:**
 - Vitest: a kindergarten enrolment for a child born in 1998 is refused, and so are a 9-year-old in kindergarten and a 3-year-old in primary school; ages on the day before or after a birthday are correct.
 - cargo test 63/63, including the backend refusal.
-- **Open:** the Director's confirmation of the ranges (C-13).
+- **The Director set the ranges on 2026-11-28 and made the age advice, not a rule: see DL-P038.**
 
 ---
 
@@ -813,7 +813,7 @@
   - amount in words for billions and trillions;
   - the random test now stays within the limit.
 - cargo test 65/65: an invoice or payment above the limit is refused, exactly 100.000,00 KM is accepted.
-- **Open:** the Director's check (C-13) and confirmation that 100.000,00 KM is the right limit.
+- **The Director confirmed on 2026-11-28 that 100.000,00 KM is the right limit** („Da, 100.000 KM“).
 
 ---
 
@@ -1126,6 +1126,42 @@
 
 **Verified:** Vitest 359/359, tsc, eslint and build pass. **The Director checked it (2026-11-28, C-13):** the payment of 100 KM and its storno on IMH-900/26, each with the green box, and no white screen (the storno is in the database).
 
+
+## DL-P038 — The usual age of a program is advice; the operator confirms (amends DL-P025 and DL-P030)
+
+**Source:** Director, 2026-11-28, C-13 of DL-P025:
+- the ranges: Toddlers 0–3 (until the 4th birthday), Preschoolers 2–6, IDSS Preschoolers 5–6, Osnovna škola I–IV 6–9, Osnovna škola V–IX 10–14;
+- asked how to count, he answered: „aplikacija prati i sugeriše ali ne odbija. Operator je taj koji će potvrditi da li se dijete može upisati u određenu kategoriju“;
+- he approved the plan: „Da, počni“.
+
+**Decision:**
+- **Ranges:** as above (`PROGRAM_AGE`, the only definition, M-7). The backend no longer has its own table.
+- **Counting:**
+  - The IMH kindergarten counts completed years on the day (start, or day of the group change), as before.
+  - The school programs count by year of birth: the age the child reaches in the calendar year the school year starts (`programAge`). Every child born in 2020 is „6“ in 2026/2027, so a child born in October goes to the first grade without a warning.
+  - This counting was proposed in the plan the Director approved.
+- **Advice, not refusal:**
+  - An age outside the usual one shows an amber warning and a tick „Provjerio/la sam — …“ in the enrolment form and in „Promijeni grupu“. The save waits for the tick.
+  - The day of the confirmation is stored on the enrolment (`age_confirmed_on`, migration 017) and written to the audit log („Potvrđen upis izvan uobičajene starosti“).
+  - „Promijeni grupu“ is offered on every active kindergarten enrolment again. The day proposed is the first day the age fits.
+- **Family card:**
+  - an unconfirmed enrolment outside the usual age is amber, with „Potvrdi upis“;
+  - a confirmed one shows a short grey note.
+  - Step A lists the unconfirmed ones in a separate notice that does not block billing.
+- **A corrected date of birth** is saved, and removes the confirmation of the child's open enrolments, so they are looked at again. This replaces the refusal of DL-P030 amendment 1.
+- **Still refused**, because it cannot be true:
+  - a start before the birth;
+  - a start outside the school year;
+  - a date of birth in the future;
+  - a child older than 16 on the day it is saved.
+- „Dopuna podataka o djeci“ no longer refuses an age. Such an enrolment is saved unconfirmed and shows up on the family card and in step A.
+
+**Verified:**
+- cargo test 80/80: an enrolment outside the age is saved with its confirmation; a corrected date of birth clears the confirmation of open enrolments only; „Potvrdi upis“ stores an ISO day; the group change stores its confirmation; a start before the birth is still refused.
+- Vitest 362/362: the ranges, counting by year of birth (born October 2020 → first grade without a warning; a January start counts by the school year), the confirmation, the age never a save problem, the group proposal.
+- tsc, eslint and build pass.
+
+**The Director checked it in the running app (2026-11-28, C-13): „Sve radi“**: a confirmed IDSS Preschoolers enrolment of a 3-year-old (in the audit log), and the warning in „Promijeni grupu“ for a 4-year-old.
 
 ---
 

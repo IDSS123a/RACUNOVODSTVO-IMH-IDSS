@@ -738,7 +738,7 @@ mod tests {
         .unwrap();
         save_enrolment(&tx, &Enrolment {
             id: "e1".into(), child_id: "c1".into(), program: "TODDLERS".into(), school_year: "2026/2027".into(),
-            starts_on: "2026-09-01".into(), ends_on: None, status: "ACTIVE".into(),
+            starts_on: "2026-09-01".into(), ends_on: None, status: "ACTIVE".into(), age_confirmed_on: None,
         })
         .unwrap();
         tx.commit().unwrap();
@@ -1056,7 +1056,7 @@ mod tests {
         .unwrap();
         save_enrolment(&tx, &Enrolment {
             id: "e2".into(), child_id: "c2".into(), program: "TODDLERS".into(), school_year: "2026/2027".into(),
-            starts_on: "2026-09-01".into(), ends_on: None, status: "ACTIVE".into(),
+            starts_on: "2026-09-01".into(), ends_on: None, status: "ACTIVE".into(), age_confirmed_on: None,
         })
         .unwrap();
         issue_invoice(&tx, &draft("i1", "2026-10", "2026-10-01", "MONTHLY")).unwrap();
@@ -1073,7 +1073,7 @@ mod tests {
         tx.execute("UPDATE children SET date_of_birth = NULL WHERE id = 'c1'", []).unwrap();
         save_enrolment(&tx, &Enrolment {
             id: "e9".into(), child_id: "c1".into(), program: "PRIMARY_1_4".into(), school_year: "2027/2028".into(),
-            starts_on: "2027-09-01".into(), ends_on: None, status: "ACTIVE".into(),
+            starts_on: "2027-09-01".into(), ends_on: None, status: "ACTIVE".into(), age_confirmed_on: None,
         })
         .unwrap();
         tx.commit().unwrap();

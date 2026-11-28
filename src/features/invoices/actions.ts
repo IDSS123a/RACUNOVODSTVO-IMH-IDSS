@@ -3,7 +3,7 @@ import { PricingError } from '@/features/billing/pricing';
 import { listBoardRules, listBreakfast } from '@/features/board-rules/repository';
 import { getFamily, listFamilies } from '@/features/families/repository';
 import { listPriceItems } from '@/features/price-lists/repository';
-import { ACTIVE_STATUSES, birthday, enrolmentAgeProblem, schoolYearBounds } from '@/features/families/domain';
+import { ACTIVE_STATUSES, birthday, enrolmentAgeWarning, needsAgeConfirmation, schoolYearBounds, startBeforeBirth } from '@/features/families/domain';
 import { lastEntityByChild } from '@/features/families/bulk-enrolment';
 import { childBelongsTo, familyBelongsTo, institutionsOfChild } from '@/features/families/membership';
 import type { FamilyDetail } from '@/features/families/types';
@@ -39,6 +39,8 @@ export interface MonthlyPreview {
    * the 4th birthday, so the operator moves them to Preschoolers („Promijeni grupu“) when the pedagogue decides.
    */
   readonly groupWarnings: ReadonlyArray<{ familyName: string; childName: string; fourthBirthday: string }>;
+  /** Enrolments outside the usual age, not yet confirmed by the operator (advice, never blocks; Director, 2026-11-28). */
+  readonly ageWarnings: ReadonlyArray<{ familyName: string; childName: string; reason: string; entity: LegalEntityCode }>;
 }
 
 export interface PlanProposal {
@@ -88,6 +90,7 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
   const problems: { familyName: string; reason: string; entity: LegalEntityCode | null }[] = [];
   const withoutEnrolment: { familyName: string; childName: string; importReview: boolean; entity: LegalEntityCode | null }[] = [];
   const groupWarnings: { familyName: string; childName: string; fourthBirthday: string }[] = [];
+  const ageWarnings: { familyName: string; childName: string; reason: string; entity: LegalEntityCode }[] = [];
   const planProposals: PlanProposal[] = [];
   const idssDeadline = rules.data.find((r) => r.entity === 'IDSS')?.lastInstalmentBy ?? null;
 
@@ -99,12 +102,19 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
     }
     for (const enrolment of detail.data.enrolments) {
       const child = detail.data.children.find((c) => c.id === enrolment.childId);
-      // an enrolment saved before the age checks (or with a date of birth corrected later) is said, not billed silently
-      const ageProblem = child && enrolment.schoolYear === schoolYear && ACTIVE_STATUSES.has(enrolment.status)
-        ? enrolmentAgeProblem(enrolment.program, child.dateOfBirth, enrolment.startsOn)
-        : null;
-      if (ageProblem && child) {
-        problems.push({ familyName: summary.displayName, reason: `${child.firstName} ${child.lastName}: upis ne odgovara starosti — ${ageProblem}`, entity: PROGRAM_ENTITY[enrolment.program] });
+      // a start before the birth is impossible and must be fixed; an age outside the usual one is advice the operator
+      // confirms on the family card (Director, 2026-11-28) — listed until confirmed, never blocking
+      const current = child && enrolment.schoolYear === schoolYear && ACTIVE_STATUSES.has(enrolment.status);
+      const impossible = current ? startBeforeBirth(child.dateOfBirth, enrolment.startsOn) : null;
+      if (impossible && child) {
+        problems.push({ familyName: summary.displayName, reason: `${child.firstName} ${child.lastName}: ${impossible}`, entity: PROGRAM_ENTITY[enrolment.program] });
+      } else if (current && child && needsAgeConfirmation(enrolment, child.dateOfBirth)) {
+        ageWarnings.push({
+          familyName: summary.displayName,
+          childName: `${child.firstName} ${child.lastName}`,
+          reason: enrolmentAgeWarning(enrolment, child.dateOfBirth) ?? '',
+          entity: PROGRAM_ENTITY[enrolment.program],
+        });
       }
       if (enrolment.program !== 'TODDLERS' || enrolment.schoolYear !== schoolYear || !ACTIVE_STATUSES.has(enrolment.status) || !child?.dateOfBirth) continue;
       const fourthBirthday = birthday(child.dateOfBirth, 4);
@@ -174,7 +184,7 @@ export async function prepareMonth(month: BillingMonth, issueDate: string): Prom
   });
   fresh.sort((a, b) => a.header.entity.localeCompare(b.header.entity));
   groupWarnings.sort((a, b) => a.fourthBirthday.localeCompare(b.fourthBirthday));
-  return { success: true, data: { invoices: fresh, problems, withoutEnrolment, planProposals, groupWarnings } };
+  return { success: true, data: { invoices: fresh, problems, withoutEnrolment, planProposals, groupWarnings, ageWarnings } };
 }
 
 /** Save the proposed plans the operator approved; stops at the first refusal. Returns how many were saved. */

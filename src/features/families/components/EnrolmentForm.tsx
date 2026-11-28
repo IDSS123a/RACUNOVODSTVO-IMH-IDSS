@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
@@ -7,12 +8,13 @@ import { PROGRAM_ENTITY, PROGRAM_LABEL, programChoices, type ProgramCode, type S
 import { Field } from '@/features/settings/components/OperatorForm';
 import { EnrolmentSchema } from '@/lib/validation/schemas';
 import { formatDate } from '@/lib/format';
-import { ageText, enrolmentAgeProblem, schoolYearBounds, suggestedGroup } from '../domain';
+import { ageText, enrolmentAgeWarning, schoolYearBounds, startBeforeBirth, suggestedGroup } from '../domain';
 import type { Enrolment } from '../types';
 
 /**
  * New enrolment. The program decides the legal entity (BR-1) — shown, never chosen.
- * A new enrolment starts as "Čeka upisne uplate" (BR-9).
+ * A new enrolment starts as "Čeka upisne uplate" (BR-9). An age outside the usual one is a warning the operator
+ * confirms, never a refusal (Director, 2026-11-28).
  */
 export function EnrolmentForm({
   enrolment,
@@ -35,12 +37,22 @@ export function EnrolmentForm({
   // checked while typing, not only when saving (Director, 2026-11-27: a start in 2025 was accepted for 2026/2027)
   const problems = [
     ...(startsOn < bounds.from || startsOn > bounds.to ? [`Početak pohađanja mora biti u školskoj godini ${year} (od ${formatDate(bounds.from)} do ${formatDate(bounds.to)}).`] : []),
-    ...(dateOfBirth ? [enrolmentAgeProblem(program, dateOfBirth, startsOn)].filter((p): p is string => p !== null) : []),
+    ...[startBeforeBirth(dateOfBirth, startsOn)].filter((p): p is string => p !== null),
   ];
+  const warning = enrolmentAgeWarning({ program, schoolYear: year, startsOn }, dateOfBirth);
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [warning]);
+  const today = new Date().toISOString().slice(0, 10);
   const age = dateOfBirth ? ageText(dateOfBirth, startsOn) : null;
 
   return (
-    <form className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+    <form
+      className="grid gap-4 sm:grid-cols-2"
+      onSubmit={form.handleSubmit((values) => onSubmit({ ...values, ageConfirmedOn: warning && confirmed ? today : null }))}
+      noValidate
+    >
       <Field id="enr-program" label="Program">
         <Select value={program} onValueChange={(value) => form.setValue('program', value as ProgramCode, { shouldDirty: true })}>
           <SelectTrigger id="enr-program">
@@ -96,8 +108,17 @@ export function EnrolmentForm({
           {p}
         </p>
       ))}
+      {warning && problems.length === 0 && (
+        <div role="alert" className="grid gap-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm sm:col-span-2 dark:bg-amber-950/30">
+          <p>{warning}</p>
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" className="size-4" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            Provjerio/la sam — dijete se ipak upisuje u ovaj program
+          </label>
+        </div>
+      )}
       <div className="sm:col-span-2">
-        <Button type="submit" disabled={isSubmitting || problems.length > 0}>
+        <Button type="submit" disabled={isSubmitting || problems.length > 0 || (warning !== null && !confirmed)}>
           {isSubmitting ? 'Spremanje…' : 'Upiši dijete'}
         </Button>
       </div>
