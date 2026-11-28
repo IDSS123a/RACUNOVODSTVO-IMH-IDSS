@@ -13,8 +13,11 @@ import { call, type Result } from '@/lib/tauri/invoke';
 import { buildEml, chunkBySize, zipFiles } from './bundle';
 import { letterheadOf } from '@/features/settings/letterheads';
 import { renderInvoiceDocx } from './docx';
-import { amountToPay, paymentReceiptFileName, renderPaymentReceiptPdf, type PaymentReceipt, invoiceFileName, remainderFigures, remainderNoticeFileName, renderInvoicePdf, renderRemainderNoticePdf, type InvoicePdfData, type PdfAssets } from './pdf';
-import { getInvoice, listChildBalances, listInvoices, type InvoiceDetail, type InvoiceSummary } from './repository';
+import { amountToPay, paymentReceiptFileName, renderDataSectionsPdf, renderPaymentReceiptPdf, type PaymentReceipt, invoiceFileName, remainderFigures, remainderNoticeFileName, renderInvoicePdf, renderRemainderNoticePdf, type InvoicePdfData, type PdfAssets } from './pdf';
+import { getInvoice, listChildBalances, listInvoices, listPrepayments, type InvoiceDetail, type InvoiceSummary } from './repository';
+import { getFamily } from '@/features/families/repository';
+import { familyDataFileName, familyDataSections } from '@/features/families/family-data';
+import { buildWorkbook } from '@/lib/export/xlsx';
 
 /**
  * Application layer for invoice PDFs (DL-P007): render one invoice, export a period as .zip (BR-31),
@@ -277,5 +280,42 @@ export async function buildPaymentReceipt(input: {
     return { success: true, data: { bytes, fileName: paymentReceiptFileName(input.receipt.paidOn, input.receipt.childName) } };
   } catch (error: unknown) {
     return fail(`potvrda o uplati nije napravljena: ${error instanceof Error ? error.message : String(error)}`, 'PDF');
+  }
+}
+
+/**
+ * „Izvoz podataka porodice…“ (specs/gdpr G4; Director, 2026-11-28): everything the application knows about one family —
+ * XLSX for the records, PDF on the chosen institution's letterhead for the parent. Saved where the operator chooses;
+ * the export is written to the audit log with the family id only (BR-22).
+ */
+export async function exportFamilyData(familyId: string, format: 'xlsx' | 'pdf', entity: LegalEntityCode): Promise<Result<string | null>> {
+  const [detail, all, prepayments, context] = await Promise.all([getFamily(familyId), listInvoices({ entity: null, month: null }), listPrepayments(familyId), loadContext()]);
+  if (!detail.success) return detail;
+  if (!all.success) return all;
+  if (!prepayments.success) return prepayments;
+  if (!context.success) return context;
+  const invoices: InvoiceDetail[] = [];
+  for (const summary of all.data.filter((i) => i.familyId === familyId)) {
+    const one = await getInvoice(summary.id);
+    if (!one.success) return one;
+    invoices.push(one.data);
+  }
+  const sections = familyDataSections(detail.data, invoices, prepayments.data);
+  const today = new Date().toISOString().slice(0, 10);
+  const fileName = familyDataFileName(today, format);
+  if (format === 'xlsx') return saveDocument(buildWorkbook(sections.map((s) => ({ name: s.title, rows: s.rows }))), fileName, `family-data:${familyId}`);
+  const institution = context.data.institutions.find((i) => i.code === entity);
+  if (!institution) return fail(`podaci ustanove ${entity} nisu uneseni`, 'NOT_FOUND');
+  try {
+    const bytes = await renderDataSectionsPdf(
+      institution,
+      `Podaci o porodici ${detail.data.family.displayName}`,
+      `Svi podaci koje ${institution.shortName} vodi u aplikaciji za fakturisanje, na dan ${formatDate(today)}. Izradio/la: ${context.data.operatorName}.`,
+      sections,
+      assetsFor(entity),
+    );
+    return saveDocument(bytes, fileName, `family-data:${familyId}`);
+  } catch (error: unknown) {
+    return fail(`PDF podataka porodice nije napravljen: ${error instanceof Error ? error.message : String(error)}`, 'PDF');
   }
 }

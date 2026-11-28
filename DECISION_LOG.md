@@ -1380,3 +1380,42 @@ All split addresses are canonical.
 - Second finding (2026-11-28, „opet neda mi da unesem“): the basis had been typed into „Razlog ispravke“. Fixed: the field „Osnov usluge van cjenovnika (štampa se na fakturi)“ now sits right under the lines, with an example, a red frame when empty, and a note that it is not the reason of the correction.
 
 **C-13:** the Director checked it in the app on 2026-11-28: „Sve radi“.
+
+## DL-P045 — Data protection (M4, GDPR)
+
+**Source:** DEFINICIJA-APLIKACIJE M4; specs/gdpr/SPEC.md. Director, 2026-11-28:
+- „Ovo je desktop aplikacija i svi podaci su višestruko zaštićeni, tako da nema potrebe za dodatnim oprezom. Dakle, svi podaci slobodno ulaze u aplikaciju bez ikakvog ograničenja.“
+- G1 all approved; G2 20 years; G3 child data permanent; G4, G5 and G6 yes.
+
+**Decision:**
+- **No input limits for privacy.** Proposal 8 (a hint under free text) is dropped. BR-22 says so, and the public-repo rule stays: no real personal data in code, commits or logs.
+- **`docs/ZASTITA-PODATAKA.md`:** the record of processing. It lists what is kept, why, who receives it, how long, how it is protected, the parents' rights and the data outside the app.
+- **BR-21:**
+  - child data is kept permanently (G3);
+  - invoices, credit notes and payments are kept 20 years (G2);
+  - after that, anonymisation on request; children never.
+- **BR-22:** exception G5. The child's name stays in the file names of invoices, notices and receipts, because the Office Manager needs it.
+- **„Izvoz podataka porodice…“** (family card, G4) offers „PDF za roditelja“ on the letterhead of IMH or IDSS, and „XLSX za evidenciju“.
+  - The content: family and address, guardians, children, enrolments, invoices, invoice lines, payments and payments without an invoice.
+  - The same sections feed both formats (`familyDataSections`, M-7).
+  - The file name carries no name. The export is recorded in the audit log with the family id only.
+- **„Anonimiziraj porodicu“** is in the same dialog, from 20 years after the family's newest invoice (`anonymise_family`; the backend refuses earlier, with the date).
+  - Changed: the names, contacts and IBAN of the parents, the family name and street, and the buyer and payer names on invoices, payments and prepayments become „Anonimizirano“.
+  - Kept: amounts, numbers, dates, postal code and place.
+  - The children are never touched.
+  - A tick „Razumijem da se anonimizacija ne može vratiti“ comes first. The audit action is `ANONYMISE`.
+  - A family without invoices is deleted as before; the deletion was already audited without a name.
+- **„Postavke“ → rezervne kopije:** „Posljednja rezervna kopija: …“ comes from the audit log. It is red when there is none, or when it is older than 7 days.
+- **„Uputstvo za rad“:** a new lesson, „Zaštita podataka“.
+- **G6:** the screen lock is the Windows setting (lock after 5 minutes; Windows + L). There is no PIN in the app. The app does not change Windows settings: the Director or IT sets it.
+
+**Verified:**
+- cargo test 92/92: anonymisation only after 20 years, children and amounts unchanged.
+- Vitest 411/411: the export contains every personal datum, one row per record, and no name in the file name.
+- tsc, eslint and build pass.
+
+**C-13:** the Director checked it in the app on 2026-11-29: „Sve radi“.
+
+**Addendum to DL-P044 (2026-11-29, the Director's „Provjeri“ on the demo family's card):** the data on a copy of the database is consistent.
+- IDSS-590/26 is cancelled in full by IDSS-KO-037/26 and replaced by IDSS-593/26, and the tuition instalment 4 moved to it. IDSS-572/26 is cancelled by IDSS-KO-038/26 and replaced by IDSS-594/26.
+- The family card list now also shows „→ zamijenjena fakturom …“ on the old invoice and „ispravka fakture …“ on the new one.

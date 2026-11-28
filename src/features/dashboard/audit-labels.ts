@@ -31,6 +31,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   AGE_CONFIRMED: 'Potvrđen upis izvan uobičajene starosti',
   ADDRESS_COMPLETED: 'Dopunjena adresa porodice',
   INVOICE_CORRECTED: 'Ispravljena faktura (storno i nova faktura)',
+  ANONYMISE: 'Anonimizirana porodica (nakon roka čuvanja)',
   PREPAYMENT: 'Evidentirana uplata bez računa (pretplata)',
   PREPAYMENT_APPLIED: 'Primijenjena pretplata na račun',
   PREPAYMENT_REFUND: 'Povrat pretplate',

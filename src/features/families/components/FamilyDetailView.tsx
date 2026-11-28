@@ -26,6 +26,7 @@ import { ChildForm } from './ChildForm';
 import { EnrolmentForm } from './EnrolmentForm';
 import { EnrolmentReviewPanel } from './EnrolmentReviewPanel';
 import { FamilyForm } from './FamilyForm';
+import { FamilyDataExport } from './FamilyDataExport';
 import { isAddressComplete } from '@/lib/validation/address';
 import { PricingSummary } from './PricingSummary';
 
@@ -161,7 +162,8 @@ export function FamilyDetailView({
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <FamilyDataExport detail={detail.state.data} onChanged={detail.reload} />
           <Button variant="outline" onClick={() => setDialog({ kind: 'family' })}>
             <PencilIcon aria-hidden /> Uredi porodicu
           </Button>

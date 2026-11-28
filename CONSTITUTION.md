@@ -130,9 +130,11 @@ All of this happens without a single amount being computed in two different ways
 - **BR-20** Price-increase cap vs. the previous year (≤3% above 600 KM) is checked and warned. For 2026/27 a written ministry approval exists (D16); its number and date are recorded with the price list.
 
 ### 4.7 Data protection (Zakon čl. 53g–53h)
-- **BR-21** Child personal data in the electronic record is kept permanently; other records for 5 years.
+- **BR-21** Child personal data in the electronic record is kept permanently (Director, 2026-11-28, G3). Invoices, credit notes and payments are kept for 20 years (G2); only after that may a family's buyer and payer data be anonymised, on request. Child data is never anonymised.
 - **BR-22** The database is encrypted at rest. Backups are encrypted.
   - No personal data in logs, commit messages, filenames or code.
+  - Exception (Director, 2026-11-28, G5): the file name of an invoice, a remainder notice or a payment receipt carries the child's name, which the Office Manager needs to send it to the parents.
+  - The data the operator enters is not limited for privacy reasons (Director, 2026-11-28: „svi podaci slobodno ulaze u aplikaciju bez ikakvog ograničenja“). The protection is the encrypted database, the Windows account and the local-only design.
   - Email recipients are taken from the family record, never by name matching.
 
 ## 5. Non-goals (until the Director decides otherwise)

@@ -105,6 +105,17 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
     ],
   },
   {
+    id: 'privacy',
+    title: 'Zaštita podataka',
+    summary: 'Šifrovana baza, rezervna kopija, izvoz podataka porodice i rok čuvanja od 20 godina.',
+    steps: [
+      { text: 'Baza i rezervne kopije su šifrovane, a aplikacija radi samo na ovom računaru. U „Postavke“ kliknite „Napravi rezervnu kopiju“ na kraju svakog radnog dana. Tamo piše i „Posljednja rezervna kopija“.', labels: ['Postavke', 'Napravi rezervnu kopiju', 'Posljednja rezervna kopija'] },
+      { text: 'Kada roditelj traži svoje podatke: kartica porodice → „Izvoz podataka porodice…“ → „PDF za roditelja“ (na memorandumu ustanove) ili „XLSX za evidenciju“.', labels: ['Izvoz podataka porodice…', 'PDF za roditelja', 'XLSX za evidenciju'] },
+      { text: 'Računi i uplate čuvaju se 20 godina, a podaci djece trajno. Nakon roka u istom prozoru postoji „Anonimiziraj porodicu“. Porodica bez računa briše se dugmetom „Obriši“.', labels: ['Anonimiziraj porodicu', 'Obriši'] },
+      { text: 'Sačuvane PDF, DOCX i XLSX fajlove čuvajte u službenim folderima ustanove i brišite nepotrebne kopije. Kada napuštate računar, zaključajte Windows (tipke Windows + L); Windows se sam zaključava nakon 5 minuta.', labels: [] },
+    ],
+  },
+  {
     id: 'reports',
     title: 'Izvještavanje i kontrola',
     summary: 'Kontrolni panel, registar, izvoz, dnevnik izmjena i nalazi uvoza.',
