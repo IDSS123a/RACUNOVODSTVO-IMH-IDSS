@@ -105,7 +105,7 @@ export function PriceCapPanel({
         </form>
         {approval && (
           <p className="text-sm text-muted-foreground">
-            Evidentirano: akt br. {approval.documentNumber} od {formatDate(approval.documentDate)}.
+            Evidentirano: akt br. {approval.documentNumber} od {formatDate(approval.documentDate)}
           </p>
         )}
       </CardContent>

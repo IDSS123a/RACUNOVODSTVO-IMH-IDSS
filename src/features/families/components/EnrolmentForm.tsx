@@ -8,12 +8,13 @@ import { PROGRAM_ENTITY, PROGRAM_LABEL, programChoices, type ProgramCode, type S
 import { Field } from '@/features/settings/components/OperatorForm';
 import { EnrolmentSchema } from '@/lib/validation/schemas';
 import { formatDate } from '@/lib/format';
-import { ageText, enrolmentAgeWarning, schoolYearBounds, startBeforeBirth, suggestedGroup } from '../domain';
+import { activeClash, ageText, enrolmentAgeWarning, schoolYearBounds, startBeforeBirth, suggestedGroup } from '../domain';
 import type { Enrolment } from '../types';
 
 /**
  * New enrolment. The program decides the legal entity (BR-1) — shown, never chosen.
- * A new enrolment starts as "Čeka upisne uplate" (BR-9). An age outside the usual one is a warning the operator
+ * A new enrolment starts as "Čeka upisne uplate" (BR-9). The button opens the review before saving (SPEC §C);
+ * nothing is saved here. An age outside the usual one is a warning the operator
  * confirms, never a refusal (Director, 2026-11-28).
  */
 export function EnrolmentForm({
@@ -21,10 +22,13 @@ export function EnrolmentForm({
   schoolYears,
   onSubmit,
   dateOfBirth = null,
+  others = [],
 }: {
   enrolment: Enrolment;
   /** The child's date of birth: the IMH group is proposed by age on the first day (SPEC A9). */
   dateOfBirth?: string | null;
+  /** The child's other enrolments: a second active one in the same institution and year is refused here. */
+  others?: ReadonlyArray<Enrolment>;
   schoolYears: ReadonlyArray<SchoolYear>;
   onSubmit: (enrolment: Enrolment) => Promise<void>;
 }): React.JSX.Element {
@@ -37,13 +41,18 @@ export function EnrolmentForm({
   // checked while typing, not only when saving (Director, 2026-11-27: a start in 2025 was accepted for 2026/2027)
   const problems = [
     ...(startsOn < bounds.from || startsOn > bounds.to ? [`Početak pohađanja mora biti u školskoj godini ${year} (od ${formatDate(bounds.from)} do ${formatDate(bounds.to)}).`] : []),
-    ...[startBeforeBirth(dateOfBirth, startsOn)].filter((p): p is string => p !== null),
+    ...[startBeforeBirth(dateOfBirth, startsOn), activeClash({ ...enrolment, program, schoolYear: year }, others)].filter((p): p is string => p !== null),
   ];
   const warning = enrolmentAgeWarning({ program, schoolYear: year, startsOn }, dateOfBirth);
-  const [confirmed, setConfirmed] = useState(false);
+  // back from the review: an age already confirmed stays confirmed
+  const [confirmed, setConfirmed] = useState(Boolean(enrolment.ageConfirmedOn));
+  const [lastWarning, setLastWarning] = useState(warning);
   useEffect(() => {
-    setConfirmed(false);
-  }, [warning]);
+    if (warning !== lastWarning) {
+      setLastWarning(warning);
+      setConfirmed(false);
+    }
+  }, [warning, lastWarning]);
   const today = new Date().toISOString().slice(0, 10);
   const age = dateOfBirth ? ageText(dateOfBirth, startsOn) : null;
 
@@ -119,7 +128,7 @@ export function EnrolmentForm({
       )}
       <div className="sm:col-span-2">
         <Button type="submit" disabled={isSubmitting || problems.length > 0 || (warning !== null && !confirmed)}>
-          {isSubmitting ? 'Spremanje…' : 'Upiši dijete'}
+          Dalje — pregled
         </Button>
       </div>
     </form>

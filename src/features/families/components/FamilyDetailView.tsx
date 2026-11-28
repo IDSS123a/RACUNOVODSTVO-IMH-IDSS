@@ -24,6 +24,7 @@ import { ROLE_LABEL, STATUS_LABEL, type Child, type Enrolment, type EnrolmentSta
 import { newChild, newEnrolment } from '../factories';
 import { ChildForm } from './ChildForm';
 import { EnrolmentForm } from './EnrolmentForm';
+import { EnrolmentReviewPanel } from './EnrolmentReviewPanel';
 import { FamilyForm } from './FamilyForm';
 import { PricingSummary } from './PricingSummary';
 
@@ -31,7 +32,8 @@ type DialogState =
   | { kind: 'none' }
   | { kind: 'family' }
   | { kind: 'child'; child: Child }
-  | { kind: 'enrolment'; enrolment: Enrolment }
+  // review: the form is filled in, the review before saving is shown (SPEC registration-validation §C)
+  | { kind: 'enrolment'; enrolment: Enrolment; review?: boolean }
   | { kind: 'plan'; enrolment: Enrolment }
   | { kind: 'group'; enrolment: Enrolment };
 
@@ -87,6 +89,18 @@ export function FamilyDetailView({
   }
 
   async function setStatus(enrolment: Enrolment, to: EnrolmentStatus): Promise<void> {
+    // a final status cannot be undone in the app: asked first (Director, 2026-11-28: a billed enrolment became
+    // „Završen“ with one click while he was looking for the delete button)
+    if (to === 'WITHDRAWN' || to === 'COMPLETED') {
+      const child = children.find((c) => c.id === enrolment.childId);
+      const ok = await confirm({
+        title: to === 'WITHDRAWN' ? 'Ispisati dijete iz ovog upisa?' : 'Završiti ovaj upis?',
+        message: `${child ? `${child.firstName} ${child.lastName}, ` : ''}${PROGRAM_LABEL[enrolment.program]} ${enrolment.schoolYear}. Upis se zatvara s današnjim danom i od sljedećeg mjeseca se više ne fakturiše. Ovo se u aplikaciji ne može vratiti. Probni ili pogrešno unesen upis koji nije fakturisan briše se ikonom kante.`,
+        confirmLabel: to === 'WITHDRAWN' ? 'Ispiši' : 'Završi upis',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     const endsOn = to === 'WITHDRAWN' || to === 'COMPLETED' ? new Date().toISOString().slice(0, 10) : null;
     const others = enrolments.filter((e) => e.childId === enrolment.childId);
     await run(changeEnrolmentStatus(enrolment, to, others, endsOn), `Status: ${STATUS_LABEL[to]}.`);
@@ -323,12 +337,24 @@ export function FamilyDetailView({
         )}
       </FormDialog>
       <FormDialog open={dialog.kind === 'enrolment'} onOpenChange={close} title="Novi upis" description="Program određuje ustanovu. Novi upis čeka uplatu upisnih troškova.">
-        {dialog.kind === 'enrolment' && (
+        {dialog.kind === 'enrolment' && !dialog.review && (
           <EnrolmentForm
             enrolment={dialog.enrolment}
             dateOfBirth={children.find((c) => c.id === dialog.enrolment.childId)?.dateOfBirth ?? null}
+            others={enrolments.filter((e) => e.childId === dialog.enrolment.childId)}
             schoolYears={schoolYears}
-            onSubmit={async (enrolment) => {
+            onSubmit={async (enrolment) => setDialog({ kind: 'enrolment', enrolment, review: true })}
+          />
+        )}
+        {dialog.kind === 'enrolment' && dialog.review && prices.state.status !== 'ready' && <LoadingBlock />}
+        {dialog.kind === 'enrolment' && dialog.review && prices.state.status === 'ready' && (
+          <EnrolmentReviewPanel
+            detail={detail.state.data}
+            enrolment={dialog.enrolment}
+            priceItems={prices.state.data}
+            onBack={() => setDialog({ kind: 'enrolment', enrolment: dialog.enrolment })}
+            onConfirm={async () => {
+              const enrolment = dialog.enrolment;
               const others = enrolments.filter((e) => e.childId === enrolment.childId);
               const dateOfBirth = children.find((c) => c.id === enrolment.childId)?.dateOfBirth ?? null;
               if (!(await run(saveValidatedEnrolment(enrolment, others, dateOfBirth), 'Dijete je upisano.'))) return;
@@ -387,7 +413,7 @@ function EnrolmentAgeNote({ enrolment, dateOfBirth, onConfirm }: { enrolment: En
   const warning = enrolmentAgeWarning(enrolment, dateOfBirth);
   if (!warning) return null;
   if (enrolment.ageConfirmedOn) {
-    return <p className="basis-full text-xs text-muted-foreground">Upis izvan uobičajene starosti potvrđen {formatDate(enrolment.ageConfirmedOn)}.</p>;
+    return <p className="basis-full text-xs text-muted-foreground">Upis izvan uobičajene starosti potvrđen {formatDate(enrolment.ageConfirmedOn)}</p>;
   }
   return (
     <div role="alert" className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-amber-500/60 bg-amber-50 p-2 dark:bg-amber-950/30">

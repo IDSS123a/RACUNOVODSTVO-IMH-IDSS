@@ -208,19 +208,27 @@ export function enrolmentProblems(enrolment: Enrolment, others: ReadonlyArray<En
   if (enrolment.endsOn !== null && enrolment.endsOn < enrolment.startsOn) {
     problems.push('Datum završetka ne može biti prije datuma početka.');
   }
-  if (ACTIVE_STATUSES.has(enrolment.status)) {
-    const entity = PROGRAM_ENTITY[enrolment.program];
-    const clash = others.find(
-      (other) =>
-        other.id !== enrolment.id &&
-        other.childId === enrolment.childId &&
-        other.schoolYear === enrolment.schoolYear &&
-        PROGRAM_ENTITY[other.program] === entity &&
-        ACTIVE_STATUSES.has(other.status),
-    );
-    if (clash) problems.push(`Dijete već ima aktivan upis u ${entity} za ${enrolment.schoolYear}.`);
-  }
+  const clash = activeClash(enrolment, others);
+  if (clash) problems.push(clash);
   return problems;
+}
+
+/**
+ * A child has at most one active enrolment per institution and school year (BR-1). Checked while the form is filled
+ * in, before the review (Director, 2026-11-28: a second IDSS enrolment crashed the review), and again on saving.
+ */
+export function activeClash(enrolment: Pick<Enrolment, 'id' | 'childId' | 'program' | 'schoolYear' | 'status'>, others: ReadonlyArray<Enrolment>): string | null {
+  if (!ACTIVE_STATUSES.has(enrolment.status)) return null;
+  const entity = PROGRAM_ENTITY[enrolment.program];
+  const clash = others.find(
+    (other) =>
+      other.id !== enrolment.id &&
+      other.childId === enrolment.childId &&
+      other.schoolYear === enrolment.schoolYear &&
+      PROGRAM_ENTITY[other.program] === entity &&
+      ACTIVE_STATUSES.has(other.status),
+  );
+  return clash ? `Dijete već ima aktivan upis u ${entity} za ${enrolment.schoolYear} (${PROGRAM_LABEL[clash.program]}). Za promjenu programa ispišite postojeći upis ili koristite „Promijeni grupu“.` : null;
 }
 
 /** One line of the family pricing summary. */
