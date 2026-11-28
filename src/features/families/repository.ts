@@ -47,10 +47,21 @@ export function confirmNotDuplicate(entity: 'family' | 'child', entityId: string
 
 /**
  * Move an active IMH kindergarten enrolment to the other group (Toddlers ↔ Preschoolers) from a day (SPEC A9). The
- * backend checks the age on that day and writes the change to the audit log; nothing billed changes.
+ * age is advice: the screen asks for the confirmation, stored with the change; the audit log records it. Nothing
+ * billed changes.
  */
-export function changeEnrolmentGroup(enrolmentId: string, program: 'TODDLERS' | 'PRESCHOOLERS', from: string): Promise<Result<null>> {
-  return call('change_enrolment_group', Nothing, { enrolmentId, program, from });
+export function changeEnrolmentGroup(
+  enrolmentId: string,
+  program: 'TODDLERS' | 'PRESCHOOLERS',
+  from: string,
+  ageConfirmedOn: string | null = null,
+): Promise<Result<null>> {
+  return call('change_enrolment_group', Nothing, { enrolmentId, program, from, ageConfirmedOn });
+}
+
+/** „Potvrdi upis“: the operator confirms an enrolment outside the usual age (Director, 2026-11-28); audit-logged. */
+export function confirmEnrolmentAge(enrolmentId: string, on: string): Promise<Result<null>> {
+  return call('confirm_enrolment_age', Nothing, { enrolmentId, on });
 }
 
 /** „Upis uvezene djece“: children and their new enrolments in ONE transaction; returns how many were saved. */

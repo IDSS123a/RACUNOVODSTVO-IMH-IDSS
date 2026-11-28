@@ -62,6 +62,7 @@ export function BillingFlow({ entity, onOpenFamilies }: { entity: LegalEntityCod
       withoutEnrolment: data.withoutEnrolment.filter((c) => c.entity === entity),
       unknownInstitution: data.withoutEnrolment.filter((c) => c.entity === null).length,
       groupWarnings: entity === 'IMH' ? data.groupWarnings : [],
+      ageWarnings: data.ageWarnings.filter((w) => w.entity === entity),
     };
   }, [preview.state, entity]);
 
@@ -141,6 +142,7 @@ function ChildrenStep({
     withoutEnrolment: MonthlyPreview['withoutEnrolment'];
     unknownInstitution: number;
     groupWarnings: MonthlyPreview['groupWarnings'];
+    ageWarnings: MonthlyPreview['ageWarnings'];
   };
   onChanged: () => void;
   onOpenFamilies: () => void;
@@ -212,6 +214,21 @@ function ChildrenStep({
               {data.groupWarnings.map((w) => (
                 <li key={`${w.familyName}-${w.childName}`}>
                   {w.childName} ({w.familyName}) — 4. rođendan {formatDate(w.fourthBirthday)}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+      {data.ageWarnings.length > 0 && (
+        <Alert>
+          <AlertTitle>{data.ageWarnings.length} upisa izvan uobičajene starosti — potvrdite ih</AlertTitle>
+          <AlertDescription>
+            <p>Ovo ne sprječava fakturisanje. Ako je upis ispravan, potvrdite ga: Porodice i djeca → porodica → „Potvrdi upis“.</p>
+            <ul className="list-disc pl-5">
+              {data.ageWarnings.map((w) => (
+                <li key={`${w.familyName}-${w.childName}-${w.reason}`}>
+                  {w.childName} ({w.familyName}) — {w.reason}
                 </li>
               ))}
             </ul>

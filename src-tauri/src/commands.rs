@@ -229,11 +229,28 @@ pub fn confirm_not_duplicate(state: State<'_, AppStore>, entity: String, entity_
 
 /// „Promijeni grupu“ (SPEC registration-validation A9): Toddlers ↔ Preschoolers from a day; written to the audit log.
 #[tauri::command]
-pub fn change_enrolment_group(state: State<'_, AppStore>, enrolment_id: String, program: String, from: String) -> AppResult<()> {
+pub fn change_enrolment_group(
+    state: State<'_, AppStore>,
+    enrolment_id: String,
+    program: String,
+    from: String,
+    age_confirmed_on: Option<String>,
+) -> AppResult<()> {
     let store = state.get()?;
     store.write(|tx| {
-        let previous = families::change_enrolment_group(tx, &enrolment_id, &program, &from)?;
-        repo::audit(tx, "GROUP_CHANGE", "enrolment", &enrolment_id, &format!("{previous} -> {program} od {from}"))
+        let previous = families::change_enrolment_group(tx, &enrolment_id, &program, &from, age_confirmed_on.as_deref())?;
+        let confirmed = if age_confirmed_on.is_some() { " · starost potvrdio operater" } else { "" };
+        repo::audit(tx, "GROUP_CHANGE", "enrolment", &enrolment_id, &format!("{previous} -> {program} od {from}{confirmed}"))
+    })
+}
+
+/// „Potvrdi upis“: an enrolment outside the usual age of its program, confirmed by the operator (Director, 2026-11-28).
+#[tauri::command]
+pub fn confirm_enrolment_age(state: State<'_, AppStore>, enrolment_id: String, on: String) -> AppResult<()> {
+    let store = state.get()?;
+    store.write(|tx| {
+        families::confirm_enrolment_age(tx, &enrolment_id, &on)?;
+        repo::audit(tx, "AGE_CONFIRMED", "enrolment", &enrolment_id, "")
     })
 }
 
@@ -281,8 +298,12 @@ pub fn save_child(state: State<'_, AppStore>, child: Child) -> AppResult<()> {
 pub fn save_enrolment(state: State<'_, AppStore>, enrolment: Enrolment) -> AppResult<()> {
     let store = state.get()?;
     store.write(|tx| {
-        families::save_enrolment(tx, &enrolment)?;
-        repo::audit(tx, "UPSERT", "enrolment", &enrolment.id, &format!("{} {}", enrolment.program, enrolment.status))
+        let confirmed = families::save_enrolment(tx, &enrolment)?;
+        repo::audit(tx, "UPSERT", "enrolment", &enrolment.id, &format!("{} {}", enrolment.program, enrolment.status))?;
+        if confirmed {
+            repo::audit(tx, "AGE_CONFIRMED", "enrolment", &enrolment.id, "")?;
+        }
+        Ok(())
     })
 }
 
@@ -301,7 +322,9 @@ pub fn save_enrolments_bulk(state: State<'_, AppStore>, items: Vec<(Child, Enrol
             }
             families::save_child(tx, child)?;
             repo::audit(tx, "UPSERT", "child", &child.id, "bulk")?;
-            families::save_enrolment(tx, enrolment)?;
+            if families::save_enrolment(tx, enrolment)? {
+                repo::audit(tx, "AGE_CONFIRMED", "enrolment", &enrolment.id, "bulk")?;
+            }
             repo::audit(tx, "UPSERT", "enrolment", &enrolment.id, &format!("{} {} bulk", enrolment.program, enrolment.status))?;
         }
         Ok(items.len())

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftIcon, CalendarRangeIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ErrorBlock, LoadingBlock } from '@/components/feedback';
@@ -17,8 +17,8 @@ import { useAsyncResult } from '@/lib/use-async-result';
 import { changeEnrolmentStatus, loadAllFamilyDetails, saveFamilyWithGuardians, saveValidatedEnrolment } from '../actions';
 import { childDuplicates, familyDuplicates } from '../duplicates';
 import { useDuplicateGuard } from './DuplicateDialog';
-import { ACTIVE_STATUSES, allowedTransitions, buildFamilyPricing, enrolmentAgeProblem, groupChangeFrom } from '../domain';
-import { changeEnrolmentGroup, confirmNotDuplicate, deleteChild, deleteEnrolment, deleteFamily, getFamily, saveChild } from '../repository';
+import { ACTIVE_STATUSES, allowedTransitions, buildFamilyPricing, enrolmentAgeWarning, groupChangeFrom, startBeforeBirth } from '../domain';
+import { changeEnrolmentGroup, confirmEnrolmentAge, confirmNotDuplicate, deleteChild, deleteEnrolment, deleteFamily, getFamily, saveChild } from '../repository';
 import { Input } from '@/components/ui/input';
 import { ROLE_LABEL, STATUS_LABEL, type Child, type Enrolment, type EnrolmentStatus } from '../types';
 import { newChild, newEnrolment } from '../factories';
@@ -222,11 +222,11 @@ export function FamilyDetailView({
                     <span>{enrolment.schoolYear}</span>
                     <span className="text-muted-foreground">od {formatDate(enrolment.startsOn)}{enrolment.endsOn ? ` do ${formatDate(enrolment.endsOn)}` : ''}</span>
                     <Badge variant="outline">{STATUS_LABEL[enrolment.status]}</Badge>
-                    {ACTIVE_STATUSES.has(enrolment.status) && enrolmentAgeProblem(enrolment.program, child.dateOfBirth, enrolment.startsOn) && (
-                      <p role="alert" className="basis-full text-destructive">
-                        Upis ne odgovara starosti djeteta: {enrolmentAgeProblem(enrolment.program, child.dateOfBirth, enrolment.startsOn)}
-                      </p>
-                    )}
+                    <EnrolmentAgeNote
+                      enrolment={enrolment}
+                      dateOfBirth={child.dateOfBirth}
+                      onConfirm={() => void run(confirmEnrolmentAge(enrolment.id, new Date().toISOString().slice(0, 10)), 'Upis je potvrđen.')}
+                    />
                     <div className="ml-auto flex flex-wrap gap-1">
                       {ACTIVE_STATUSES.has(enrolment.status) && groupChangeFrom(enrolment, child.dateOfBirth) !== null && (
                         <Button size="sm" variant="outline" onClick={() => setDialog({ kind: 'group', enrolment })}>
@@ -351,8 +351,8 @@ export function FamilyDetailView({
           <GroupChange
             enrolment={dialog.enrolment}
             dateOfBirth={children.find((c) => c.id === dialog.enrolment.childId)?.dateOfBirth ?? null}
-            onDone={async (to, from) => {
-              if (!(await run(changeEnrolmentGroup(dialog.enrolment.id, to, from), `Grupa promijenjena u ${PROGRAM_LABEL[to]}.`))) return;
+            onDone={async (to, from, ageConfirmedOn) => {
+              if (!(await run(changeEnrolmentGroup(dialog.enrolment.id, to, from, ageConfirmedOn), `Grupa promijenjena u ${PROGRAM_LABEL[to]}.`))) return;
               close();
             }}
           />
@@ -372,7 +372,36 @@ export function FamilyDetailView({
   );
 }
 
-/** „Promijeni grupu“ (SPEC registration-validation A9): Toddlers ↔ Preschoolers from a chosen day, age checked. */
+/**
+ * The age of an active enrolment (Director, 2026-11-28: advice, the operator confirms). A start before the birth is
+ * shown in red; an age outside the usual one in amber with „Potvrdi upis“; a confirmed one as a short grey note.
+ */
+function EnrolmentAgeNote({ enrolment, dateOfBirth, onConfirm }: { enrolment: Enrolment; dateOfBirth: string | null; onConfirm: () => void }): React.JSX.Element | null {
+  if (!ACTIVE_STATUSES.has(enrolment.status)) return null;
+  const impossible = startBeforeBirth(dateOfBirth, enrolment.startsOn);
+  if (impossible) {
+    return (
+      <p role="alert" className="basis-full text-destructive">
+        {impossible}
+      </p>
+    );
+  }
+  const warning = enrolmentAgeWarning(enrolment, dateOfBirth);
+  if (!warning) return null;
+  if (enrolment.ageConfirmedOn) {
+    return <p className="basis-full text-xs text-muted-foreground">Upis izvan uobičajene starosti potvrđen {formatDate(enrolment.ageConfirmedOn)}.</p>;
+  }
+  return (
+    <div role="alert" className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-amber-500/60 bg-amber-50 p-2 dark:bg-amber-950/30">
+      <span>{warning} Ako je upis ispravan, potvrdite ga.</span>
+      <Button size="sm" variant="outline" onClick={onConfirm}>
+        Potvrdi upis
+      </Button>
+    </div>
+  );
+}
+
+/** „Promijeni grupu“ (SPEC registration-validation A9): Toddlers ↔ Preschoolers from a chosen day; the age is advice. */
 function GroupChange({
   enrolment,
   dateOfBirth,
@@ -380,15 +409,21 @@ function GroupChange({
 }: {
   enrolment: Enrolment;
   dateOfBirth: string | null;
-  onDone: (to: 'TODDLERS' | 'PRESCHOOLERS', from: string) => Promise<void>;
+  onDone: (to: 'TODDLERS' | 'PRESCHOOLERS', from: string, ageConfirmedOn: string | null) => Promise<void>;
 }): React.JSX.Element {
   const to = enrolment.program === 'TODDLERS' ? 'PRESCHOOLERS' : 'TODDLERS';
   const today = new Date().toISOString().slice(0, 10);
-  // the earliest day the child's age fits the other group; never before today
-  const earliest = groupChangeFrom(enrolment, dateOfBirth) ?? enrolment.startsOn;
-  const [from, setFrom] = useState(today < earliest ? earliest : today);
+  // proposed: the first day the child's age fits the other group; never before today
+  const proposed = groupChangeFrom(enrolment, dateOfBirth) ?? enrolment.startsOn;
+  const [from, setFrom] = useState(today < proposed ? proposed : today);
   const [busy, setBusy] = useState(false);
-  const problem = enrolmentAgeProblem(to, dateOfBirth, from, 'change');
+  const warning = enrolmentAgeWarning({ program: to, schoolYear: enrolment.schoolYear, startsOn: from }, dateOfBirth, 'change');
+  // the family card judges the enrolment on its first day: a change that fits only later is confirmed by its date
+  const onStart = enrolmentAgeWarning({ program: to, schoolYear: enrolment.schoolYear, startsOn: enrolment.startsOn }, dateOfBirth);
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [warning]);
   return (
     <div className="grid gap-3">
       <p className="text-sm">
@@ -396,16 +431,25 @@ function GroupChange({
       </p>
       <div className="grid gap-1.5">
         <label htmlFor="group-from" className="text-sm font-medium">Od dana</label>
-        <Input id="group-from" type="date" className="h-9 w-44" min={earliest} value={from} onChange={(e) => setFrom(e.target.value || today)} />
+        <Input id="group-from" type="date" className="h-9 w-44" min={enrolment.startsOn} value={from} onChange={(e) => setFrom(e.target.value || today)} />
       </div>
-      {problem && <p className="text-sm text-destructive">{problem}</p>}
+      {from < enrolment.startsOn && <p className="text-sm text-destructive">Promjena ne može biti prije početka upisa ({formatDate(enrolment.startsOn)}).</p>}
+      {warning && (
+        <div role="alert" className="grid gap-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+          <p>{warning}</p>
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" className="size-4" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            Provjerio/la sam — dijete ipak prelazi u ovu grupu
+          </label>
+        </div>
+      )}
       <div>
         <Button
-          disabled={busy || problem !== null || from < enrolment.startsOn}
+          disabled={busy || from < enrolment.startsOn || (warning !== null && !confirmed)}
           onClick={async () => {
             setBusy(true);
             try {
-              await onDone(to, from);
+              await onDone(to, from, warning || onStart ? today : null);
             } finally {
               setBusy(false);
             }

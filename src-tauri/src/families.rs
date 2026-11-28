@@ -56,6 +56,10 @@ pub struct Enrolment {
     pub starts_on: String,
     pub ends_on: Option<String>,
     pub status: String,
+    /// The day the operator confirmed an enrolment outside the usual age of its program (Director, 2026-11-28: „aplikacija
+    /// prati i sugeriše ali ne odbija. Operator je taj koji će potvrditi“). None = not confirmed, or not needed.
+    #[serde(default)]
+    pub age_confirmed_on: Option<String>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -168,7 +172,7 @@ pub fn get_family(conn: &Connection, family_id: &str) -> AppResult<Option<Family
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut stmt = conn.prepare(
-        "SELECT e.id, e.child_id, e.program, e.school_year, e.starts_on, e.ends_on, e.status
+        "SELECT e.id, e.child_id, e.program, e.school_year, e.starts_on, e.ends_on, e.status, e.age_confirmed_on
          FROM enrolments e JOIN children c ON c.id = e.child_id
          WHERE c.family_id = ?1 ORDER BY e.school_year DESC, e.starts_on",
     )?;
@@ -182,6 +186,7 @@ pub fn get_family(conn: &Connection, family_id: &str) -> AppResult<Option<Family
                 starts_on: r.get(4)?,
                 ends_on: r.get(5)?,
                 status: r.get(6)?,
+                age_confirmed_on: r.get(7)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -233,20 +238,6 @@ pub fn save_family(tx: &Transaction, family: &Family, guardians: &[Guardian]) ->
     Ok(())
 }
 
-/// Ages (completed years) a child may have on the first day of a program; the same table as `PROGRAM_AGE` in
-/// `src/features/families/domain.ts` (Director, 2026-11-22: a kindergarten child born in 1998 was accepted).
-fn program_age(program: &str) -> Option<(i32, i32)> {
-    match program {
-        // Director, 2026-11-27: Toddlers until the 4th birthday, Preschoolers from the 2nd (SPEC A9)
-        "TODDLERS" => Some((0, 3)),
-        "PRESCHOOLERS" => Some((2, 6)),
-        "IDSS_PRESCHOOLERS" => Some((3, 6)),
-        "PRIMARY_1_4" => Some((5, 11)),
-        "PRIMARY_5_9" => Some((9, 16)),
-        _ => None,
-    }
-}
-
 /// Completed years between two ISO dates.
 fn age_on(date_of_birth: &str, date: &str) -> Option<i32> {
     let year = |d: &str| d.get(0..4).and_then(|y| y.parse::<i32>().ok());
@@ -281,22 +272,16 @@ pub fn save_child(tx: &Transaction, c: &Child) -> AppResult<()> {
         if age_on(dob, &today).is_some_and(|age| age > CHILD_MAX_AGE) {
             return Err(AppError::Validation(format!("dijete bi imalo više od {CHILD_MAX_AGE} godina — provjerite datum rođenja")));
         }
-        // a changed date of birth must still fit every open enrolment of the child (Director, 2026-11-28)
-        let mut stmt = tx.prepare(
-            "SELECT program, school_year, starts_on FROM enrolments WHERE child_id = ?1 AND status NOT IN ('WITHDRAWN', 'COMPLETED')",
+    }
+    // the usual age is advice, not a rule (Director, 2026-11-28): a changed date of birth is saved, and the open
+    // enrolments of the child lose an earlier age confirmation, so the operator looks at them again
+    let stored_dob: Option<Option<String>> =
+        tx.query_row("SELECT date_of_birth FROM children WHERE id = ?1", params![c.id], |r| r.get(0)).optional()?;
+    if stored_dob.is_some_and(|dob| dob != c.date_of_birth) {
+        tx.execute(
+            "UPDATE enrolments SET age_confirmed_on = NULL WHERE child_id = ?1 AND status NOT IN ('WITHDRAWN', 'COMPLETED')",
+            params![c.id],
         )?;
-        let open = stmt
-            .query_map(params![c.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
-            .collect::<Result<Vec<_>, _>>()?;
-        for (program, school_year, starts_on) in open {
-            if let (Some((min, max)), Some(age)) = (program_age(&program), age_on(dob, &starts_on)) {
-                if age < min || age > max {
-                    return Err(AppError::Validation(format!(
-                        "s ovim datumom rođenja dijete ima {age} god. na početku upisa {school_year} — za taj program dozvoljeno je {min}–{max} god.; provjerite datum rođenja ili prvo promijenite upis"
-                    )));
-                }
-            }
-        }
     }
     let affected = tx.execute(
         "INSERT INTO children(id, family_id, first_name, last_name, date_of_birth, residency, citizen_bih, residence_ks, created_at)
@@ -316,7 +301,8 @@ pub fn save_child(tx: &Transaction, c: &Child) -> AppResult<()> {
     Ok(())
 }
 
-pub fn save_enrolment(tx: &Transaction, e: &Enrolment) -> AppResult<()> {
+/// Save an enrolment; true when this save adds the operator's age confirmation (for the audit log).
+pub fn save_enrolment(tx: &Transaction, e: &Enrolment) -> AppResult<bool> {
     let dob: Option<String> = tx
         .query_row("SELECT date_of_birth FROM children WHERE id = ?1", params![e.child_id], |r| r.get(0))
         .optional()?
@@ -333,37 +319,36 @@ pub fn save_enrolment(tx: &Transaction, e: &Enrolment) -> AppResult<()> {
     if dob.as_deref().is_some_and(|d| e.starts_on.as_str() < d) {
         return Err(AppError::Validation("početak pohađanja je prije rođenja djeteta — provjerite datum početka ili datum rođenja".into()));
     }
-    // the age is checked when the enrolment is made or its program or start changes — never when only its status or
-    // end changes: an enrolment that does not fit (saved before the age checks) must still be withdrawn or completed
-    // (Director, 2026-11-28: „Neda ispis. neda obriši“)
-    let stored: Option<(String, String)> = tx
-        .query_row("SELECT program, starts_on FROM enrolments WHERE id = ?1", params![e.id], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()?;
-    let placement_changed = stored.is_none_or(|(program, starts_on)| program != e.program || starts_on != e.starts_on);
-    if let (true, Some(dob), Some((min, max))) = (placement_changed, dob.as_deref(), program_age(&e.program)) {
-        if let Some(age) = age_on(dob, &e.starts_on) {
-            if age < min || age > max {
-                return Err(AppError::Validation(format!(
-                    "dijete ima {age} god. na dan početka — za ovaj program dozvoljeno je {min}–{max} god.; provjerite datum rođenja ili program"
-                )));
-            }
-        }
-    }
+    // the age is advice, not a rule (Director, 2026-11-28): an enrolment outside the usual age of its program is saved,
+    // with the operator's confirmation (`age_confirmed_on`) written by the screen that asked for it
+    let confirmed_before: Option<Option<String>> =
+        tx.query_row("SELECT age_confirmed_on FROM enrolments WHERE id = ?1", params![e.id], |r| r.get(0)).optional()?;
+    let newly_confirmed = e.age_confirmed_on.is_some() && confirmed_before.flatten().is_none();
     tx.execute(
-        "INSERT INTO enrolments(id, child_id, program, school_year, starts_on, ends_on, status, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO enrolments(id, child_id, program, school_year, starts_on, ends_on, status, created_at, age_confirmed_on)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET program = excluded.program, school_year = excluded.school_year,
-           starts_on = excluded.starts_on, ends_on = excluded.ends_on, status = excluded.status",
-        params![e.id, e.child_id, e.program, e.school_year, e.starts_on, e.ends_on, e.status, now()],
+           starts_on = excluded.starts_on, ends_on = excluded.ends_on, status = excluded.status,
+           age_confirmed_on = excluded.age_confirmed_on",
+        params![e.id, e.child_id, e.program, e.school_year, e.starts_on, e.ends_on, e.status, now(), e.age_confirmed_on],
     )
     .map_err(|err| constraint_to_conflict(err, "dijete već ima aktivan upis u istoj ustanovi za tu školsku godinu"))?;
+    Ok(newly_confirmed)
+}
+
+/// „Potvrdi upis“: the operator confirms an enrolment outside the usual age of its program (Director, 2026-11-28).
+pub fn confirm_enrolment_age(tx: &Transaction, enrolment_id: &str, on: &str) -> AppResult<()> {
+    let affected = tx.execute("UPDATE enrolments SET age_confirmed_on = ?1 WHERE id = ?2", params![on, enrolment_id])?;
+    if affected != 1 {
+        return Err(AppError::NotFound("upis ne postoji".into()));
+    }
     Ok(())
 }
 
 /// Move an active IMH kindergarten enrolment to the other group from a day (SPEC registration-validation A9).
 /// Only Toddlers ↔ Preschoolers; the child's age on that day must fit the new group. It is the same enrolment: no new
 /// enrolment fee, deposit or materials, the same price, and issued invoices do not change.
-pub fn change_enrolment_group(tx: &Transaction, enrolment_id: &str, program: &str, from: &str) -> AppResult<String> {
+pub fn change_enrolment_group(tx: &Transaction, enrolment_id: &str, program: &str, from: &str, age_confirmed_on: Option<&str>) -> AppResult<String> {
     if !matches!(program, "TODDLERS" | "PRESCHOOLERS") {
         return Err(AppError::Validation("grupa je Toddlers ili Preschoolers".into()));
     }
@@ -374,7 +359,7 @@ pub fn change_enrolment_group(tx: &Transaction, enrolment_id: &str, program: &st
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let Some((current, status, starts_on, dob)) = found else { return Err(AppError::NotFound("upis ne postoji".into())) };
+    let Some((current, status, starts_on, _dob)) = found else { return Err(AppError::NotFound("upis ne postoji".into())) };
     if !matches!(current.as_str(), "TODDLERS" | "PRESCHOOLERS") {
         return Err(AppError::Validation("grupa se mijenja samo u IMH vrtiću (Toddlers / Preschoolers)".into()));
     }
@@ -387,14 +372,11 @@ pub fn change_enrolment_group(tx: &Transaction, enrolment_id: &str, program: &st
     if from < starts_on.as_str() {
         return Err(AppError::Validation("promjena ne može biti prije početka upisa".into()));
     }
-    if let (Some(dob), Some((min, max))) = (dob.as_deref(), program_age(program)) {
-        if let Some(age) = age_on(dob, from) {
-            if age < min || age > max {
-                return Err(AppError::Validation(format!("dijete ima {age} god. na dan promjene — za ovu grupu dozvoljeno je {min}–{max} god.")));
-            }
-        }
-    }
-    tx.execute("UPDATE enrolments SET program = ?1 WHERE id = ?2", params![program, enrolment_id])?;
+    // the age is advice (Director, 2026-11-28): the screen asks for the confirmation, which is stored with the change
+    tx.execute(
+        "UPDATE enrolments SET program = ?1, age_confirmed_on = ?2 WHERE id = ?3",
+        params![program, age_confirmed_on, enrolment_id],
+    )?;
     Ok(current)
 }
 
@@ -543,11 +525,13 @@ mod tests {
             starts_on: "2026-09-01".into(),
             ends_on: None,
             status: status.into(),
+            age_confirmed_on: None,
         }
     }
 
     /// Director, 2026-11-22: a kindergarten enrolment for a child born in 1998 was accepted. The backend refuses a
-    /// child older than 16 and an age that does not fit the program on its first day.
+    /// child older than 16. The usual age of a program is advice since 2026-11-28 („aplikacija prati i sugeriše ali ne
+    /// odbija“): an enrolment outside it is saved, with the operator's confirmation when the screen asked for it.
     #[test]
     fn date_of_birth_must_fit_the_child_and_the_program() {
         let mut conn = db();
@@ -562,8 +546,11 @@ mod tests {
 
         save_child(&tx, &child("c1")).unwrap(); // born 2023-03-01: 3 years old on 2026-09-01
         assert!(save_enrolment(&tx, &enrolment("e1", "PRESCHOOLERS", "ACTIVE")).is_ok());
-        let err = save_enrolment(&tx, &enrolment("e2", "PRIMARY_5_9", "ACTIVE")).unwrap_err();
-        assert!(matches!(err, AppError::Validation(ref m) if m.contains("3 god.")), "{err:?}");
+        let confirmed = Enrolment { age_confirmed_on: Some("2026-11-28".into()), ..enrolment("e2", "PRIMARY_5_9", "ACTIVE") };
+        assert!(save_enrolment(&tx, &confirmed).unwrap(), "a new confirmation is reported for the audit log");
+        assert!(!save_enrolment(&tx, &confirmed).unwrap(), "saved again: nothing new");
+        let stored: Option<String> = tx.query_row("SELECT age_confirmed_on FROM enrolments WHERE id = 'e2'", [], |r| r.get(0)).unwrap();
+        assert_eq!(stored.as_deref(), Some("2026-11-28"));
         // an imported child without a date of birth is not judged here
         let mut unknown = child("c2");
         unknown.date_of_birth = None;
@@ -574,8 +561,8 @@ mod tests {
         assert_eq!((age_on("2020-09-02", "2026-09-01"), age_on("2020-09-01", "2026-09-01")), (Some(5), Some(6)));
     }
 
-    /// SPEC A9: „Promijeni grupu“ moves Toddlers ↔ Preschoolers on the same enrolment, from a day, with the age
-    /// checked on that day; nothing else can be changed this way.
+    /// SPEC A9: „Promijeni grupu“ moves Toddlers ↔ Preschoolers on the same enrolment, from a day; nothing else can be
+    /// changed this way. The age is advice (2026-11-28): the confirmation given on the screen is stored with the change.
     #[test]
     fn group_change_toddlers_preschoolers() {
         let mut conn = db();
@@ -583,23 +570,22 @@ mod tests {
         save_family(&tx, &family(), &[guardian("g1", true)]).unwrap();
         save_child(&tx, &Child { date_of_birth: Some("2024-03-01".into()), ..child("c1") }).unwrap(); // 2 y 6 m on 2026-09-01
         save_enrolment(&tx, &enrolment("e1", "TODDLERS", "ACTIVE")).unwrap();
-        assert_eq!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-10-01").unwrap(), "TODDLERS");
+        assert_eq!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-10-01", None).unwrap(), "TODDLERS");
         let program: String = tx.query_row("SELECT program FROM enrolments WHERE id = 'e1'", [], |r| r.get(0)).unwrap();
         assert_eq!(program, "PRESCHOOLERS");
-        // back to Toddlers on the 4th birthday is refused; before it, allowed
-        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2028-03-01").is_err());
-        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2026-11-01").is_ok());
+        // back to Toddlers, also after the 4th birthday when the operator confirmed it
+        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2028-03-01", Some("2026-11-28")).is_ok());
+        let confirmed: Option<String> = tx.query_row("SELECT age_confirmed_on FROM enrolments WHERE id = 'e1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(confirmed.as_deref(), Some("2026-11-28"));
+        assert!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-11-01", None).is_ok());
+        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2026-11-01", None).is_ok());
         // before the start of the enrolment, to the same group, or to another program: refused
-        assert!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-08-01").is_err());
-        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2026-11-02").is_err());
-        assert!(change_enrolment_group(&tx, "e1", "PRIMARY_1_4", "2026-11-02").is_err());
-        // a younger child (1 y 11 m) cannot be moved to Preschoolers
-        save_child(&tx, &Child { id: "c2".into(), date_of_birth: Some("2024-10-01".into()), ..child("c2") }).unwrap();
-        save_enrolment(&tx, &Enrolment { id: "e2".into(), child_id: "c2".into(), ..enrolment("e2", "TODDLERS", "ACTIVE") }).unwrap();
-        assert!(change_enrolment_group(&tx, "e2", "PRESCHOOLERS", "2026-09-01").is_err());
+        assert!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-08-01", None).is_err());
+        assert!(change_enrolment_group(&tx, "e1", "TODDLERS", "2026-11-02", None).is_err());
+        assert!(change_enrolment_group(&tx, "e1", "PRIMARY_1_4", "2026-11-02", None).is_err());
         // a withdrawn enrolment keeps its group
         save_enrolment(&tx, &enrolment("e1", "TODDLERS", "WITHDRAWN")).unwrap();
-        assert!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-12-01").is_err());
+        assert!(change_enrolment_group(&tx, "e1", "PRESCHOOLERS", "2026-12-01", None).is_err());
     }
 
     /// SPEC §B: the same child (name and date of birth) twice in one family is refused by the backend; a different
@@ -636,25 +622,26 @@ mod tests {
         assert!(save_enrolment(&tx, &backwards).is_err());
     }
 
-    /// Director, 2026-11-28: a date of birth corrected after the enrolment must still fit it — otherwise a Toddler of
-    /// 6 years appears, and every later change is refused.
+    /// Director, 2026-11-28: the age is advice. A corrected date of birth is saved, and the open enrolments of the child
+    /// lose an earlier confirmation, so the operator looks at them again; a withdrawn enrolment keeps it.
     #[test]
-    fn a_changed_date_of_birth_must_fit_the_open_enrolments() {
+    fn a_changed_date_of_birth_clears_the_age_confirmation_of_open_enrolments() {
         let mut conn = db();
         let tx = conn.transaction().unwrap();
         save_family(&tx, &family(), &[guardian("g1", true)]).unwrap();
         save_child(&tx, &child("c1")).unwrap();
-        save_enrolment(&tx, &enrolment("e1", "TODDLERS", "ACTIVE")).unwrap();
-        let older = Child { date_of_birth: Some("2020-01-01".into()), ..child("c1") };
-        assert!(matches!(save_child(&tx, &older), Err(AppError::Validation(ref m)) if m.contains("0–3")));
-        assert!(save_child(&tx, &Child { date_of_birth: Some("2023-09-01".into()), ..child("c1") }).is_ok(), "still fits");
-        // a withdrawn enrolment does not block the correction
-        save_enrolment(&tx, &enrolment("e1", "TODDLERS", "WITHDRAWN")).unwrap();
-        assert!(save_child(&tx, &older).is_ok());
+        let confirmed = |id: &str, status: &str| Enrolment { age_confirmed_on: Some("2026-11-28".into()), ..enrolment(id, "TODDLERS", status) };
+        save_enrolment(&tx, &confirmed("e1", "ACTIVE")).unwrap();
+        save_enrolment(&tx, &Enrolment { school_year: "2025/2026".into(), starts_on: "2025-09-01".into(), ..confirmed("e0", "COMPLETED") }).unwrap();
+        let read = |id: &str| -> Option<String> { tx.query_row("SELECT age_confirmed_on FROM enrolments WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
+        save_child(&tx, &child("c1")).unwrap();
+        assert!(read("e1").is_some(), "the same date of birth keeps the confirmation");
+        save_child(&tx, &Child { date_of_birth: Some("2020-01-01".into()), ..child("c1") }).unwrap();
+        assert_eq!((read("e1"), read("e0").is_some()), (None, true));
     }
 
     /// Director, 2026-11-28: an enrolment saved before the age checks (a child born 1998 in Preschoolers) could be neither
-    /// withdrawn nor deleted (it was invoiced). A status change does not check the age again; a new or moved one does.
+    /// withdrawn nor deleted (it was invoiced). The age never blocks a save now; it is advice with a confirmation.
     #[test]
     fn an_enrolment_that_does_not_fit_the_age_can_still_be_withdrawn() {
         let mut conn = db();
@@ -665,9 +652,26 @@ mod tests {
         // as in the Director's database: the date of birth no longer fits, written before the checks existed
         tx.execute("UPDATE children SET date_of_birth = '1998-01-01' WHERE id = 'c1'", []).unwrap();
         assert!(save_enrolment(&tx, &enrolment("e1", "PRESCHOOLERS", "WITHDRAWN")).is_ok(), "withdrawing is allowed");
-        // moving it to another program or start, or a new enrolment, is still checked
-        assert!(matches!(save_enrolment(&tx, &enrolment("e1", "TODDLERS", "WITHDRAWN")), Err(AppError::Validation(_))));
-        assert!(matches!(save_enrolment(&tx, &enrolment("e2", "PRESCHOOLERS", "ACTIVE")), Err(AppError::Validation(_))));
+        // a start before the birth is still impossible
+        let mut early = enrolment("e2", "PRIMARY_1_4", "ACTIVE");
+        tx.execute("UPDATE children SET date_of_birth = '2026-10-01' WHERE id = 'c1'", []).unwrap();
+        early.starts_on = "2026-09-01".into();
+        assert!(matches!(save_enrolment(&tx, &early), Err(AppError::Validation(ref m)) if m.contains("prije rođenja")));
+    }
+
+    /// 017: confirming an enrolment outside the usual age stores the day.
+    #[test]
+    fn confirm_enrolment_age_stores_the_day() {
+        let mut conn = db();
+        let tx = conn.transaction().unwrap();
+        save_family(&tx, &family(), &[guardian("g1", true)]).unwrap();
+        save_child(&tx, &child("c1")).unwrap();
+        save_enrolment(&tx, &enrolment("e1", "PRIMARY_5_9", "ACTIVE")).unwrap();
+        confirm_enrolment_age(&tx, "e1", "2026-11-28").unwrap();
+        let day: Option<String> = tx.query_row("SELECT age_confirmed_on FROM enrolments WHERE id = 'e1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(day.as_deref(), Some("2026-11-28"));
+        assert!(matches!(confirm_enrolment_age(&tx, "nope", "2026-11-28"), Err(AppError::NotFound(_))));
+        assert!(confirm_enrolment_age(&tx, "e1", "28.11.2026").is_err(), "the column takes an ISO date only");
     }
 
     fn family() -> Family {

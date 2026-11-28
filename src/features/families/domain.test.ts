@@ -143,19 +143,49 @@ describe('Director feedback 2026-10-21', () => {
   });
 });
 
-describe('the age of the child must fit the program (Director, 2026-11-22: kindergarten for a child born in 1998)', () => {
-  it('refuses a kindergarten enrolment of a 28-year-old and of a 9-year-old, accepts a 3-year-old; school by its own range', async () => {
-    const { ageOn, enrolmentAgeProblem } = await import('./domain');
+// Director, 2026-11-28: the usual ages (IDSS Preschoolers 5–6, I–IV 6–9, V–IX 10–14) are advice the operator confirms
+const at = (program: 'TODDLERS' | 'PRESCHOOLERS' | 'IDSS_PRESCHOOLERS' | 'PRIMARY_1_4' | 'PRIMARY_5_9', startsOn = '2026-09-01') => ({ program, schoolYear: '2026/2027', startsOn });
+
+describe('the usual age of a program is advice (Director, 2026-11-28: „sugeriše ali ne odbija“)', () => {
+  it('warns about a 28-year-old in kindergarten and a 3-year-old in school; no warning for the usual age', async () => {
+    const { ageOn, enrolmentAgeWarning } = await import('./domain');
     expect(ageOn('1998-01-01', '2026-09-01')).toBe(28);
     expect(ageOn('2020-09-02', '2026-09-01')).toBe(5);
-    expect(enrolmentAgeProblem('PRESCHOOLERS', '1998-01-01', '2026-09-01')).toContain('28 god.');
-    expect(enrolmentAgeProblem('PRESCHOOLERS', '2017-03-01', '2026-09-01')).not.toBeNull();
-    expect(enrolmentAgeProblem('PRESCHOOLERS', '2023-03-01', '2026-09-01')).toBeNull();
-    expect(enrolmentAgeProblem('PRIMARY_1_4', '2020-03-01', '2026-09-01')).toBeNull();
-    expect(enrolmentAgeProblem('PRIMARY_1_4', '2023-03-01', '2026-09-01')).not.toBeNull();
-    expect(enrolmentAgeProblem('PRIMARY_5_9', '2014-03-01', '2026-09-01')).toBeNull();
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), '1998-01-01')).toContain('28 god.');
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), '2017-03-01')).not.toBeNull();
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), '2023-03-01')).toBeNull();
+    expect(enrolmentAgeWarning(at('PRIMARY_1_4'), '2023-03-01')).toContain('uobičajeno je 6–9 god.');
     // unknown date of birth (imported child): not judged here, it is asked in „Dopuna podataka o djeci“
-    expect(enrolmentAgeProblem('PRESCHOOLERS', null, '2026-09-01')).toBeNull();
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), null)).toBeNull();
+  });
+
+  it('school programs count by year of birth: every child born in 2020 is „6“ in 2026/2027', async () => {
+    const { enrolmentAgeWarning, programAge } = await import('./domain');
+    expect(programAge('PRIMARY_1_4', '2020-10-15', '2026-09-01', '2026/2027')).toBe(6);
+    expect(enrolmentAgeWarning(at('PRIMARY_1_4'), '2020-10-15')).toBeNull(); // born in October, first grade
+    expect(enrolmentAgeWarning(at('PRIMARY_1_4'), '2017-01-10')).toBeNull(); // 9: fourth grade
+    expect(enrolmentAgeWarning(at('PRIMARY_1_4'), '2016-12-31')).toContain('10 god. u 2026. godini');
+    expect(enrolmentAgeWarning(at('PRIMARY_5_9'), '2016-11-01')).toBeNull(); // 10: fifth grade
+    expect(enrolmentAgeWarning(at('PRIMARY_5_9'), '2012-02-01')).toBeNull(); // 14: ninth grade
+    expect(enrolmentAgeWarning(at('PRIMARY_5_9'), '2011-12-01')).not.toBeNull(); // 15
+    expect(enrolmentAgeWarning(at('IDSS_PRESCHOOLERS'), '2021-12-01')).toBeNull(); // 5
+    expect(enrolmentAgeWarning(at('IDSS_PRESCHOOLERS'), '2022-01-01')).toContain('uobičajeno je 5–6 god.'); // 4
+    // a mid-year start in January still counts by the year the school year starts
+    expect(enrolmentAgeWarning(at('PRIMARY_1_4', '2027-01-10'), '2020-10-15')).toBeNull();
+  });
+
+  it('a warning needs the confirmation of the operator once; a confirmed or usual enrolment does not', async () => {
+    const { needsAgeConfirmation } = await import('./domain');
+    expect(needsAgeConfirmation({ ...at('PRIMARY_1_4'), ageConfirmedOn: null }, '2023-03-01')).toBe(true);
+    expect(needsAgeConfirmation({ ...at('PRIMARY_1_4'), ageConfirmedOn: '2026-11-28' }, '2023-03-01')).toBe(false);
+    expect(needsAgeConfirmation({ ...at('PRIMARY_1_4'), ageConfirmedOn: null }, '2020-03-01')).toBe(false);
+  });
+
+  it('the age is never a problem that blocks a save; a start before the birth is', async () => {
+    const { enrolmentProblems } = await import('./domain');
+    const e = { id: 'e', childId: 'c', ...at('PRIMARY_5_9'), endsOn: null, status: 'AWAITING_ENROLMENT_PAYMENT' as const };
+    expect(enrolmentProblems(e, [], '2023-03-01')).toEqual([]);
+    expect(enrolmentProblems(e, [], '2026-10-01')[0]).toContain('prije rođenja');
   });
 
   it('the child form refuses a date of birth that would make the child older than 16', async () => {
@@ -167,14 +197,13 @@ describe('the age of the child must fit the program (Director, 2026-11-22: kinde
 });
 
 describe('Toddlers / Preschoolers (Director, 2026-11-27, SPEC A9)', () => {
-  it('Toddlers until the day before the 4th birthday; Preschoolers from the 2nd birthday', async () => {
-    const { enrolmentAgeProblem } = await import('./domain');
-    const start = '2026-09-01';
-    expect(enrolmentAgeProblem('TODDLERS', '2022-09-02', start)).toBeNull(); // 3 years and 11+ months
-    expect(enrolmentAgeProblem('TODDLERS', '2022-09-01', start)).not.toBeNull(); // the 4th birthday
-    expect(enrolmentAgeProblem('PRESCHOOLERS', '2024-09-02', start)).not.toBeNull(); // 1 year 11+ months
-    expect(enrolmentAgeProblem('PRESCHOOLERS', '2024-09-01', start)).toBeNull(); // the 2nd birthday
-    expect(enrolmentAgeProblem('TODDLERS', '2026-01-10', start)).toBeNull(); // a baby
+  it('Toddlers until the day before the 4th birthday; Preschoolers from the 2nd birthday (warnings otherwise)', async () => {
+    const { enrolmentAgeWarning } = await import('./domain');
+    expect(enrolmentAgeWarning(at('TODDLERS'), '2022-09-02')).toBeNull(); // 3 years and 11+ months
+    expect(enrolmentAgeWarning(at('TODDLERS'), '2022-09-01')).toContain('na dan početka'); // the 4th birthday
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), '2024-09-02')).not.toBeNull(); // 1 year 11+ months
+    expect(enrolmentAgeWarning(at('PRESCHOOLERS'), '2024-09-01')).toBeNull(); // the 2nd birthday
+    expect(enrolmentAgeWarning(at('TODDLERS'), '2026-01-10')).toBeNull(); // a baby
   });
 
   it('the system proposes Toddlers until the 3rd birthday, Preschoolers after it; 4th birthday also on 29 February', async () => {
@@ -190,8 +219,8 @@ describe('Toddlers / Preschoolers (Director, 2026-11-27, SPEC A9)', () => {
 
 describe('start of attendance (Director, 2026-11-27: a start in 2025 for 2026/2027, before the birth, showed „-2 god.“)', () => {
   it('a start before the birth says so; the age is never negative', async () => {
-    const { ageText, enrolmentAgeProblem } = await import('./domain');
-    expect(enrolmentAgeProblem('TODDLERS', '2026-11-13', '2025-01-02')).toBe(
+    const { ageText, startBeforeBirth } = await import('./domain');
+    expect(startBeforeBirth('2026-11-13', '2025-01-02')).toBe(
       'Početak pohađanja (02.01.2025.) je prije rođenja djeteta (13.11.2026.). Provjerite datum početka ili datum rođenja.',
     );
     expect(ageText('2026-11-13', '2025-01-02')).toBeNull();
@@ -206,18 +235,17 @@ describe('start of attendance (Director, 2026-11-27: a start in 2025 for 2026/20
   });
 });
 
-describe('„Promijeni grupu“ only when the age can fit (Director, 2026-11-28: a 6-year-old was offered Toddlers, then refused)', () => {
-  it('returns the first possible day, or null when the other group never fits in the school year', async () => {
-    const { groupChangeFrom, enrolmentAgeProblem } = await import('./domain');
+describe('„Promijeni grupu“ is always offered in the kindergarten; the day proposed fits the age (Director, 2026-11-28)', () => {
+  it('proposes the first day the other group fits, else the start; nothing outside the kindergarten', async () => {
+    const { groupChangeFrom, enrolmentAgeWarning } = await import('./domain');
     const e = (program: 'TODDLERS' | 'PRESCHOOLERS') => ({ program, schoolYear: '2026/2027', startsOn: '2026-09-01' });
-    expect(groupChangeFrom(e('PRESCHOOLERS'), '2020-01-01')).toBeNull(); // 6 years: never Toddlers (0–3)
-    expect(groupChangeFrom(e('PRESCHOOLERS'), '2022-01-01')).toBeNull(); // 4 years
+    expect(groupChangeFrom(e('PRESCHOOLERS'), '2020-01-01')).toBe('2026-09-01'); // 6 years: offered, with a warning
     expect(groupChangeFrom(e('PRESCHOOLERS'), '2023-05-01')).toBe('2026-09-01'); // 3 years: still Toddlers
     expect(groupChangeFrom(e('TODDLERS'), '2024-06-15')).toBe('2026-09-01'); // already 2
     expect(groupChangeFrom(e('TODDLERS'), '2025-03-01')).toBe('2027-03-01'); // from the 2nd birthday
-    expect(groupChangeFrom(e('TODDLERS'), '2026-03-01')).toBeNull(); // 2nd birthday after the school year
+    expect(groupChangeFrom(e('TODDLERS'), '2026-03-01')).toBe('2026-09-01'); // 2nd birthday after the school year
     expect(groupChangeFrom(e('TODDLERS'), null)).toBe('2026-09-01');
     expect(groupChangeFrom({ program: 'PRIMARY_1_4', schoolYear: '2026/2027', startsOn: '2026-09-01' }, '2019-01-01')).toBeNull();
-    expect(enrolmentAgeProblem('TODDLERS', '2020-01-01', '2026-11-28', 'change')).toContain('na dan promjene');
+    expect(enrolmentAgeWarning({ ...e('TODDLERS'), startsOn: '2026-11-28' }, '2020-01-01', 'change')).toContain('na dan promjene');
   });
 });

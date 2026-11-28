@@ -93,19 +93,31 @@ export function schoolYearBounds(year: SchoolYear): { from: string; to: string }
  * One active enrolment per child, legal entity and school year (BR-1, BR-6).
  */
 /**
- * Ages a child may have on the first day of a program (completed years). Director, 2026-11-22: a kindergarten
- * enrolment for a child born in 1998 was accepted. These are wide guards against an impossible date; the backend
- * checks the same (`families.rs`). The exact ranges are for the Director to confirm.
+ * The usual age of each program (Director, 2026-11-28). It is advice, not a rule: „aplikacija prati i sugeriše ali ne
+ * odbija. Operator je taj koji će potvrditi da li se dijete može upisati u određenu kategoriju“. An enrolment outside
+ * it is saved after the operator's confirmation (`ageConfirmedOn`). How the age is counted: `programAge`.
  */
 export const PROGRAM_AGE: Readonly<Record<ProgramCode, readonly [number, number]>> = {
-  // Director, 2026-11-27: Toddlers only until the 4th birthday; Preschoolers from the 2nd birthday (the pedagogue
-  // decides when a child moves up, so both groups are allowed between the 2nd and the 4th birthday)
+  // Toddlers until the 4th birthday, Preschoolers from the 2nd (the pedagogue decides when a child moves up)
   TODDLERS: [0, 3],
   PRESCHOOLERS: [2, 6],
-  IDSS_PRESCHOOLERS: [3, 6],
-  PRIMARY_1_4: [5, 11],
-  PRIMARY_5_9: [9, 16],
+  IDSS_PRESCHOOLERS: [5, 6],
+  PRIMARY_1_4: [6, 9],
+  PRIMARY_5_9: [10, 14],
 };
+
+const KINDERGARTEN: ReadonlySet<ProgramCode> = new Set(['TODDLERS', 'PRESCHOOLERS']);
+
+/**
+ * The child's age for a program. The IMH kindergarten counts completed years on the day (Toddlers „do 4.
+ * rođendana“). The school programs count by year of birth: the age the child reaches in the calendar year the school
+ * year starts. All children born in 2020 are „6“ in 2026/2027, so a child born in October goes to the first grade
+ * without a warning.
+ */
+export function programAge(program: ProgramCode, dateOfBirth: string, on: string, schoolYear: string): number {
+  if (KINDERGARTEN.has(program)) return ageOn(dateOfBirth, on);
+  return Number(schoolYear.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));
+}
 
 /** The group the system proposes for the IMH kindergarten: Toddlers until the 3rd birthday, Preschoolers after it. */
 export function suggestedGroup(dateOfBirth: string | null, startsOn: string): 'TODDLERS' | 'PRESCHOOLERS' {
@@ -137,38 +149,58 @@ export function ageOn(dateOfBirth: string, date: string): number {
   return date.slice(5) < dateOfBirth.slice(5) ? years - 1 : years;
 }
 
-/** The child's age does not fit the program on its first day; null = fits or the date of birth is not known. */
-export function enrolmentAgeProblem(program: ProgramCode, dateOfBirth: string | null, startsOn: string, on: 'start' | 'change' = 'start'): string | null {
-  if (!dateOfBirth) return null;
-  const dmy = (d: string) => `${d.split('-').reverse().join('.')}.`;
-  // Director, 2026-11-27: a start before the birth showed „ima -2 god.“ — say what is wrong instead
-  if (startsOn < dateOfBirth) return `Početak pohađanja (${dmy(startsOn)}) je prije rođenja djeteta (${dmy(dateOfBirth)}). Provjerite datum početka ili datum rođenja.`;
-  const age = ageOn(dateOfBirth, startsOn);
-  const [min, max] = PROGRAM_AGE[program];
-  if (age >= min && age <= max) return null;
-  return `Dijete rođeno ${dateOfBirth.split('-').reverse().join('.')}. ima ${age} god. na dan ${on === 'start' ? 'početka' : 'promjene'} — za ${PROGRAM_LABEL[program]} dozvoljeno je ${min}–${max} god. Provjerite datum rođenja ili program.`;
+const dmy = (d: string): string => `${d.split('-').reverse().join('.')}.`;
+
+/** A start before the child's birth is impossible: refused (Director, 2026-11-27: „ima -2 god.“). */
+export function startBeforeBirth(dateOfBirth: string | null, startsOn: string): string | null {
+  if (!dateOfBirth || startsOn >= dateOfBirth) return null;
+  return `Početak pohađanja (${dmy(startsOn)}) je prije rođenja djeteta (${dmy(dateOfBirth)}). Provjerite datum početka ili datum rođenja.`;
 }
 
 /**
- * The first day from which an IMH kindergarten enrolment can move to the other group (Toddlers ↔ Preschoolers)
- * within its school year, or null when the child's age never fits it (Director, 2026-11-28: a 6-year-old was
- * offered „Promijeni grupu → Toddlers“, then refused). Without a date of birth the start is returned — the age
- * cannot be checked.
+ * Advice when the child's age is outside the usual age of the program (Director, 2026-11-28): a warning the operator
+ * confirms, never a refusal. null = usual age, no date of birth, or a start before the birth (refused on its own).
+ */
+export function enrolmentAgeWarning(
+  enrolment: Pick<Enrolment, 'program' | 'schoolYear' | 'startsOn'>,
+  dateOfBirth: string | null,
+  on: 'start' | 'change' = 'start',
+): string | null {
+  if (!dateOfBirth || enrolment.startsOn < dateOfBirth) return null;
+  const age = programAge(enrolment.program, dateOfBirth, enrolment.startsOn, enrolment.schoolYear);
+  const [min, max] = PROGRAM_AGE[enrolment.program];
+  if (age >= min && age <= max) return null;
+  const counted = KINDERGARTEN.has(enrolment.program)
+    ? `na dan ${on === 'start' ? 'početka' : 'promjene'}`
+    : `u ${enrolment.schoolYear.slice(0, 4)}. godini`;
+  return `Dijete rođeno ${dmy(dateOfBirth)} ima ${age} god. ${counted} — za ${PROGRAM_LABEL[enrolment.program]} uobičajeno je ${min}–${max} god.`;
+}
+
+/** True when the enrolment is outside the usual age and the operator has not confirmed it yet. */
+export function needsAgeConfirmation(enrolment: Pick<Enrolment, 'program' | 'schoolYear' | 'startsOn' | 'ageConfirmedOn'>, dateOfBirth: string | null): boolean {
+  return !enrolment.ageConfirmedOn && enrolmentAgeWarning(enrolment, dateOfBirth) !== null;
+}
+
+/**
+ * The day proposed for „Promijeni grupu“ (Toddlers ↔ Preschoolers): the first day of the school year on which the
+ * child's age fits the other group, else the start of the enrolment. The age is advice (Director, 2026-11-28), so the
+ * change is always offered; the dialog warns and asks for a confirmation. null = not an IMH kindergarten enrolment.
  */
 export function groupChangeFrom(enrolment: Pick<Enrolment, 'program' | 'schoolYear' | 'startsOn'>, dateOfBirth: string | null): string | null {
-  if (enrolment.program !== 'TODDLERS' && enrolment.program !== 'PRESCHOOLERS') return null;
+  if (!KINDERGARTEN.has(enrolment.program)) return null;
   const to: ProgramCode = enrolment.program === 'TODDLERS' ? 'PRESCHOOLERS' : 'TODDLERS';
   if (!dateOfBirth) return enrolment.startsOn;
   const [min, max] = PROGRAM_AGE[to];
   const first = [enrolment.startsOn, birthday(dateOfBirth, min)].sort()[1] ?? enrolment.startsOn;
   const end = schoolYearBounds(enrolment.schoolYear as SchoolYear).to;
-  return first <= end && ageOn(dateOfBirth, first) <= max ? first : null;
+  return first <= end && ageOn(dateOfBirth, first) <= max ? first : enrolment.startsOn;
 }
 
 export function enrolmentProblems(enrolment: Enrolment, others: ReadonlyArray<Enrolment>, dateOfBirth: string | null = null): string[] {
   const problems: string[] = [];
-  const age = enrolmentAgeProblem(enrolment.program, dateOfBirth, enrolment.startsOn);
-  if (age) problems.push(age);
+  // the usual age is a warning with a confirmation (enrolmentAgeWarning), never a problem; a start before the birth is
+  const beforeBirth = startBeforeBirth(dateOfBirth, enrolment.startsOn);
+  if (beforeBirth) problems.push(beforeBirth);
   const { from, to } = schoolYearBounds(enrolment.schoolYear as SchoolYear);
   if (enrolment.startsOn < from || enrolment.startsOn > to) {
     problems.push(`Datum početka mora biti unutar školske godine ${enrolment.schoolYear}.`);

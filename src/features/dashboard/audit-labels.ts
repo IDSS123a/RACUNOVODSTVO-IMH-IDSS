@@ -28,6 +28,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   BREAKFAST_OFF: 'Doručak isključen',
   GROUP_CHANGE: 'Promijenjena grupa (Toddlers / Preschoolers)',
   DUPLICATE_CONFIRMED: 'Potvrđeno: nije duplikat',
+  AGE_CONFIRMED: 'Potvrđen upis izvan uobičajene starosti',
   PREPAYMENT: 'Evidentirana uplata bez računa (pretplata)',
   PREPAYMENT_APPLIED: 'Primijenjena pretplata na račun',
   PREPAYMENT_REFUND: 'Povrat pretplate',

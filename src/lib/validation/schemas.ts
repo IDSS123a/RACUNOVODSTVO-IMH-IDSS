@@ -185,6 +185,8 @@ export const EnrolmentSchema = z.object({
   startsOn: isoDate,
   endsOn: isoDate.nullable(),
   status: EnrolmentStatusSchema,
+  /** The day the operator confirmed an enrolment outside the usual age (Director, 2026-11-28; migration 017). */
+  ageConfirmedOn: isoDate.nullable().optional(),
 });
 
 export const FamilySummarySchema = z.object({
