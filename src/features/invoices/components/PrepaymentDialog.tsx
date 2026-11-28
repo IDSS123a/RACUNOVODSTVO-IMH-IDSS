@@ -99,7 +99,9 @@ function PrepaymentForm({
       : [];
   const warnings = childId ? prepaymentWarnings(amount, paidOn, openInvoices, prepayments.filter((p) => p.childId === childId && p.entity === entity)) : [];
   const warningKey = warnings.join('|');
-  useEffect(() => setConfirmed(false), [warningKey]);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [warningKey]);
 
   const problems = [
     ...(childId ? [] : ['Izaberite dijete za koje je uplata.']),

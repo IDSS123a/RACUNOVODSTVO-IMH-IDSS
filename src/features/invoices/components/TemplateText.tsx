@@ -40,7 +40,9 @@ export function TemplateText({
   // report only when the text changes (the caller's callback may be a new function on every render)
   const report = useRef(onChange);
   report.current = onChange;
-  useEffect(() => report.current(text), [text]);
+  useEffect(() => {
+    report.current(text);
+  }, [text]);
 
   const choose = (next: string) => {
     if (next === FREE_TEXT_ID) {

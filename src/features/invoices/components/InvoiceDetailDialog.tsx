@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FileTextIcon } from 'lucide-react';
+import { CheckCircle2Icon, FileTextIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ErrorBlock, LoadingBlock } from '@/components/feedback';
 import { FormDialog } from '@/components/form-dialog';
@@ -74,6 +74,9 @@ export function InvoiceDetailDialog({
 function InvoiceBody({ invoiceId, onChanged, onShowPdf, readOnly }: { invoiceId: string; onChanged: () => void; onShowPdf: (invoiceId: string) => void; readOnly: boolean }): React.JSX.Element {
   const load = useCallback(() => getInvoice(invoiceId), [invoiceId]);
   const detail = useAsyncResult(load);
+  // what was just saved, said on the invoice itself: it survives the re-mount below (Director, 2026-11-28: „Mislio sam
+  // da ne prihvata promjene pa sam par puta unio 300 KM“ — the form came back empty and only a small toast said it)
+  const [saved, setSaved] = useState<string | null>(null);
   if (detail.state.status === 'loading') return <LoadingBlock />;
   if (detail.state.status === 'error') return <ErrorBlock message={detail.state.error} onRetry={detail.reload} />;
   const data = detail.state.data;
@@ -82,9 +85,11 @@ function InvoiceBody({ invoiceId, onChanged, onShowPdf, readOnly }: { invoiceId:
     <InvoiceContent
       key={`${data.payments.length}|${data.payments.filter((p) => p.reversedOn).length}|${data.creditNotes.length}|${data.invoice.paid}`}
       detail={data}
+      saved={saved}
       readOnly={readOnly}
       onShowPdf={() => onShowPdf(invoiceId)}
-      onPaid={() => {
+      onPaid={(message) => {
+        setSaved(message ?? null);
         detail.reload();
         onChanged();
       }}
@@ -154,7 +159,19 @@ function RemainderNoticePanel({ invoiceId, open, paid, onClose }: { invoiceId: s
   );
 }
 
-function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: InvoiceDetail; onPaid: () => void; onShowPdf: () => void; readOnly: boolean }): React.JSX.Element {
+function InvoiceContent({
+  detail,
+  saved,
+  onPaid,
+  onShowPdf,
+  readOnly,
+}: {
+  detail: InvoiceDetail;
+  saved: string | null;
+  onPaid: (message?: string) => void;
+  onShowPdf: () => void;
+  readOnly: boolean;
+}): React.JSX.Element {
   const { invoice, lines, payments, creditNotes } = detail;
   // Effective balance from the backend: reversed payments and moved credit are already accounted for.
   const summary = invoiceBalance(invoice);
@@ -165,6 +182,9 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
   // a not fully paid invoice: the remainder notice for the parent (Director, 2026-11-22); the invoice stays as issued
   const canNotify = !readOnly && !isCreditNote && invoice.status === 'ISSUED' && summary.open > 0;
   const [showNotice, setShowNotice] = useState(false);
+  // the parent's own payments, as the notice lists them (remainderFigures); prepayment applied is already deducted from
+  // the amount due, so an invoice paid only from the prepayment gets „… neplaćenom računu“, as its PDF says
+  const parentPaid = payments.filter((p) => !p.reversedOn).reduce((total, p) => total + p.amount, 0);
   const form = useForm<PaymentForm>({
     resolver: zodResolver(PaymentFormSchema),
     defaultValues: {
@@ -189,7 +209,9 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
   })();
   const warnings = paymentWarnings(summary.open, enteredAmount, form.watch('paidOn'), payments);
   const warningKey = warnings.join('|');
-  useEffect(() => setConfirmed(false), [warningKey]);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [warningKey]);
   const setReference = useCallback((text: string | null) => form.setValue('reference', text ?? ''), [form]);
   const setNote = useCallback((text: string | null) => form.setValue('note', text ?? ''), [form]);
   // what the payment templates already know: this invoice and the month it covers
@@ -214,13 +236,15 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
       note: values.note,
     });
     if (result.success) {
-      toast.success('Uplata je evidentirana.');
-      onPaid();
+      const text = `Uplata od ${formatKM(kmToFenings(values.amountKm))} (${formatDate(values.paidOn)}, ${values.payerName}) je evidentirana.`;
+      toast.success(text);
+      onPaid(text);
     } else toast.error(result.error);
   }
 
   return (
     <div className="grid gap-5">
+      {saved && <SavedNotice text={saved} open={summary.open} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xl font-semibold">{invoice.number}</p>
@@ -240,7 +264,7 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
           </Button>
           {canNotify && !showNotice && (
             <Button variant="outline" onClick={() => setShowNotice(true)}>
-              <FileTextIcon aria-hidden /> {summary.paid > 0 ? 'Obavijest o neplaćenom ostatku…' : 'Obavijest o neplaćenom računu…'}
+              <FileTextIcon aria-hidden /> {parentPaid > 0 ? 'Obavijest o neplaćenom ostatku…' : 'Obavijest o neplaćenom računu…'}
             </Button>
           )}
           {canCredit && !showCreditNote && (
@@ -250,7 +274,7 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
           )}
         </div>
       </div>
-      {canNotify && showNotice && <RemainderNoticePanel invoiceId={invoice.id} open={summary.open} paid={summary.paid} onClose={() => setShowNotice(false)} />}
+      {canNotify && showNotice && <RemainderNoticePanel invoiceId={invoice.id} open={summary.open} paid={parentPaid} onClose={() => setShowNotice(false)} />}
 
       <Table>
         <TableHeader>
@@ -303,7 +327,7 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
         <p className="text-sm text-muted-foreground">Ručni račun · osnov: {invoice.reason}</p>
       )}
 
-      {showCreditNote && <CreditNotePanel detail={detail} onCancel={() => setShowCreditNote(false)} onIssued={onPaid} />}
+      {showCreditNote && <CreditNotePanel detail={detail} onCancel={() => setShowCreditNote(false)} onIssued={() => onPaid()} />}
 
       {!isCreditNote && (
         <div className="grid gap-1 text-sm">
@@ -327,8 +351,8 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
         </div>
       )}
 
-      {!isCreditNote && <InvoicePrepaymentUses invoiceId={invoice.id} readOnly={readOnly} onChanged={onPaid} />}
-      {canPay && summary.open > 0 && <PrepaymentOffer invoiceIds={[invoice.id]} onApplied={onPaid} />}
+      {!isCreditNote && <InvoicePrepaymentUses invoiceId={invoice.id} readOnly={readOnly} onChanged={() => onPaid()} />}
+      {canPay && summary.open > 0 && <PrepaymentOffer invoiceIds={[invoice.id]} onApplied={() => onPaid()} />}
 
       {canPay && summary.open === 0 && !payAnyway && (
         <Alert>
@@ -398,7 +422,7 @@ function InvoiceContent({ detail, onPaid, onShowPdf, readOnly }: { detail: Invoi
 }
 
 /** One payment, with „Storno uplate“ (S4): a counter-entry with a reason; the payment itself stays visible. */
-function PaymentRow({ payment, invoice, onReversed, readOnly }: { payment: Payment; invoice: InvoiceDetail['invoice']; onReversed: () => void; readOnly: boolean }): React.JSX.Element {
+function PaymentRow({ payment, invoice, onReversed, readOnly }: { payment: Payment; invoice: InvoiceDetail['invoice']; onReversed: (message: string) => void; readOnly: boolean }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -409,8 +433,9 @@ function PaymentRow({ payment, invoice, onReversed, readOnly }: { payment: Payme
       if (!reason) return;
       const result = await reversePayment({ paymentId: payment.id, reversedOn: new Date().toISOString().slice(0, 10), reason });
       if (!result.success) return void toast.error(result.error);
-      toast.success('Uplata je stornirana protuknjiženjem.');
-      onReversed();
+      const text = `Uplata od ${formatKM(payment.amount)} (${formatDate(payment.paidOn)}) je stornirana protuknjiženjem.`;
+      toast.success(text);
+      onReversed(text);
     } finally {
       setBusy(false);
     }
@@ -492,5 +517,23 @@ function CreditNoteOrigin({ creditsInvoiceId, reason }: { creditsInvoiceId: stri
       )}
       {reason && <> · razlog: {reason}</>}
     </p>
+  );
+}
+
+/** The green confirmation on top of the invoice after a payment or its storno, scrolled into view, with what is left. */
+function SavedNotice({ text, open }: { text: string; open: number }): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  // a block body: an effect must return nothing or a clean-up function; the WebView's scrollIntoView returns a promise
+  // („destroy is not a function“, Director's screenshot 2026-11-28)
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [text]);
+  return (
+    <div ref={ref} role="status" className="flex items-start gap-2 rounded-md border border-emerald-600/50 bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
+      <CheckCircle2Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+      <p>
+        <strong>{text}</strong> {open > 0 ? <>Ostalo za uplatu po ovom računu: <strong className="tabular-nums">{formatKM(open)}</strong>.</> : 'Račun je plaćen u cijelosti.'} Vidi se u spisku uplata ovog računa; pogrešna uplata se poništava sa „Storno uplate“.
+      </p>
+    </div>
   );
 }

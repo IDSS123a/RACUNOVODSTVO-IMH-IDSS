@@ -1095,6 +1095,38 @@
 **Open:**
 - ~~the Director's check of the family card (C-13)~~ done 2026-11-28 (screenshot: every child's invoices with correct totals).
 
+
+## DL-P037 — A saved payment is said on the invoice itself; the notice button matches the notice
+
+**Source:** Director, 2026-11-28, C-13 of DL-P026: „Mislio sam da ne prihvata promjene pa sam par puta unio 300 KM. A onda sam stornirao dva puta unos od po 300 KM.“
+
+**Found (database copy, technical fields only):**
+- IMH-900/26 had three payments of 300 KM, entered at 17:01, 17:02 and 17:04. The first two were reversed and the third was still live.
+- **Cause:** after „Evidentiraj uplatu“ the invoice reloads and the form comes back with the new open amount. The only confirmation was a small toast in the corner, so the save looked like it had not happened.
+- **Also found:** the notice button followed the invoice's effective paid amount, while the notice PDF lists only the parent's own payments. On IDSS-581/26, paid 470 of 500 KM from the prepayment, the button said „… neplaćenom ostatku“ and the PDF „… NEPLAĆENOM RAČUNU“.
+
+**Decided and done:**
+- After a payment or a payment storno, a green box at the top of the invoice says what was saved, e.g. „Uplata od 300,00 KM (28.11.2026., …) je evidentirana.“, and what is still open. It also says that a wrong payment is undone with „Storno uplate“.
+  - The box is scrolled into view and stays until the next change.
+  - The toast stays as well.
+- The notice button and panel use the parent's own payments, the same as the PDF (`remainderFigures`).
+- **White screen (Director, the same day: „kada sam kliknuo storniraj sve je nestalo … čisti bijeli ekran“):**
+  - **Cause (found by the new error screen, Director's screenshot: „destroy is not a function“):**
+    - The green box of this entry scrolled itself into view in an effect with a concise arrow body.
+    - In the WebView, `scrollIntoView` returns a promise. React took that promise for a clean-up function and failed when calling it, so the whole screen went white.
+    - The saves themselves had finished: all three test payments were reversed in the database.
+    - Fixed: every effect has a block body, including the three older ones that returned a setter's result. A test (`src/lib/effect-bodies.test.ts`) scans the sources and fails on an effect with a concise body.
+  - Contributing:
+    - during his check, my diagnostics had restarted the dev app (a temporary Rust file), and Vite had reloaded the page (an edit of this log);
+    - the app had no error boundary, so any error while drawing left an empty window.
+  - Done:
+    - a root `ErrorBoundary` shows „Prikaz se nije mogao nacrtati“, the technical message and „Ponovo učitaj aplikaciju“;
+    - Vite no longer reloads the page for *.md, specs/, sprints/ or src-tauri/;
+    - diagnostics run from a separate worktree from now on.
+
+**Verified:** Vitest 359/359, tsc, eslint and build pass. **The Director checked it (2026-11-28, C-13):** the payment of 100 KM and its storno on IMH-900/26, each with the green box, and no white screen (the storno is in the database).
+
+
 ---
 
 *Commander v1.8.1 — IDSS123a Organisation*
