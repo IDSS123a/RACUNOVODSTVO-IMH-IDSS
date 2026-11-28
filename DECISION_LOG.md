@@ -813,7 +813,7 @@
   - amount in words for billions and trillions;
   - the random test now stays within the limit.
 - cargo test 65/65: an invoice or payment above the limit is refused, exactly 100.000,00 KM is accepted.
-- **The Director confirmed on 2026-11-28 that 100.000,00 KM is the right limit** („Da, 100.000 KM“).
+- **The Director confirmed on 2026-11-28 that 100.000,00 KM is the right limit** („Da, 100.000 KM“). **Checked in the running app the same day (C-13): „Sve radi“**: a payment of 100.000,01 KM is refused with the message, and nothing is saved.
 
 ---
 
@@ -831,7 +831,12 @@
 - Vitest: every example of the proposal (§1, §2, §8, §9), row by row, in `registration-examples.test.ts`.
 - cargo test: names of every alphabet, refused symbols, placeholder telephones.
 - The older tests used a parent named „Roditelj g1“; it now has letters only.
-- **Open:** the Director's check in the running app (C-13).
+- **The Director checked it in the running app (2026-11-28, C-13): „Sve radi“.** The checks covered:
+  - „de la cruz“ → „De la Cruz“;
+  - „maría josé de la cruz“ → „María José de la Cruz“;
+  - a digit in a name refused;
+  - „061 111 111“ refused;
+  - „061 123 456“ → „+387 61 123 456“.
 
 ---
 
