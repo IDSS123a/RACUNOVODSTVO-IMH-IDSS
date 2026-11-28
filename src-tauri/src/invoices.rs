@@ -364,6 +364,7 @@ fn ensure_one_time_not_billed(tx: &Transaction, draft: &InvoiceDraft) -> AppResu
 ///   index covered only `MONTHLY`);
 /// - a service outside the price list (`OTHER` line) is not billed again to the child for the same month when an
 ///   issued invoice already has a line with the same text (case and spacing ignored) — on a manual or a monthly invoice.
+///
 /// A credited invoice (status `CANCELLED`) no longer counts, so a corrected invoice can be issued.
 fn ensure_not_billed_twice(tx: &Transaction, draft: &InvoiceDraft) -> AppResult<()> {
     if matches!(draft.kind.as_str(), "MONTHLY" | "INSTALMENT") {

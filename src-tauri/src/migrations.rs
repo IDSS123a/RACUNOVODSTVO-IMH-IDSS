@@ -372,7 +372,9 @@ mod tests {
                       ('i-2', 'i', 2, 'OTHER', 'Materijal', 0, 0, 1, 'kom', 1);",
         )
         .unwrap();
-        let before: Vec<(String, i64, Option<String>, Option<i64>, i64)> = conn
+        // id, quantity, unit, credits_position, amount
+        type LineRow = (String, i64, Option<String>, Option<i64>, i64);
+        let before: Vec<LineRow> = conn
             .prepare("SELECT id, quantity, unit, credits_position, amount FROM invoice_lines ORDER BY id")
             .unwrap()
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
@@ -381,7 +383,7 @@ mod tests {
             .unwrap();
         apply(&mut conn).unwrap();
         assert_eq!(current_version(&conn).unwrap(), latest_version());
-        let after: Vec<(String, i64, Option<String>, Option<i64>, i64)> = conn
+        let after: Vec<LineRow> = conn
             .prepare("SELECT id, quantity, unit, credits_position, amount FROM invoice_lines ORDER BY id")
             .unwrap()
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
