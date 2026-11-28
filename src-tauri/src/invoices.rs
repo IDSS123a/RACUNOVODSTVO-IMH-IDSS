@@ -115,6 +115,11 @@ pub struct InvoiceSummary {
     pub reason: String,
     /// Prepayment applied to this invoice — „Umanjeno za primljenu pretplatu“ on its PDF (specs/family-advance Q3).
     pub applied_prepayment: i64,
+    /// „Ispravi fakturu“ (migration 019): the invoice this one replaces, and the credit note that cancelled it (P2).
+    pub corrects_number: Option<String>,
+    pub corrects_credit_number: Option<String>,
+    /// The invoice that replaced this one, if it was corrected.
+    pub corrected_by_number: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
@@ -567,7 +572,11 @@ const SUMMARY_SELECT: &str = "SELECT i.id, i.number, i.entity, i.kind, i.family_
         __PAID__, i.status,
         COALESCE(i.child_id, ''), COALESCE(c.first_name || ' ' || c.last_name, ''), i.source,
         COALESCE((SELECT sum(cn.total_fenings) FROM invoices cn WHERE cn.credits_invoice_id = i.id), 0),
-        i.credits_invoice_id, i.reason, __APPLIED__
+        i.credits_invoice_id, i.reason, __APPLIED__,
+        (SELECT o.number FROM invoices o WHERE o.id = i.corrects_invoice_id),
+        (SELECT k.number FROM invoices k WHERE k.credits_invoice_id = i.corrects_invoice_id AND i.corrects_invoice_id IS NOT NULL
+           ORDER BY k.issue_date DESC, k.number DESC LIMIT 1),
+        (SELECT n.number FROM invoices n WHERE n.corrects_invoice_id = i.id)
  FROM invoices i JOIN families f ON f.id = i.family_id LEFT JOIN children c ON c.id = i.child_id";
 
 /// The summary query with the single effective-paid definition (credit_notes::PAID_SQL, M-7).
@@ -601,6 +610,9 @@ fn map_summary(r: &rusqlite::Row<'_>) -> rusqlite::Result<InvoiceSummary> {
         credits_invoice_id: r.get(19)?,
         reason: r.get(20)?,
         applied_prepayment: r.get(21)?,
+        corrects_number: r.get(22)?,
+        corrects_credit_number: r.get(23)?,
+        corrected_by_number: r.get(24)?,
     })
 }
 

@@ -292,6 +292,11 @@ export const InvoiceSummarySchema = z.object({
   reason: z.string(),
   /** Prepayment applied to this invoice — „Umanjeno za primljenu pretplatu“ on its PDF (specs/family-advance Q3). */
   appliedPrepayment: fenings.min(0).optional(),
+  /** „Ispravi fakturu“ (migration 019): the invoice this one replaces and the credit note that cancelled it (P2). */
+  correctsNumber: z.string().nullable().optional(),
+  correctsCreditNumber: z.string().nullable().optional(),
+  /** The invoice that replaced this one. */
+  correctedByNumber: z.string().nullable().optional(),
 });
 
 export const PaymentSchema = z.object({

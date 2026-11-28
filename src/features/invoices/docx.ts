@@ -1,4 +1,5 @@
 import { documentXml, para, table, wordPackage } from '@/lib/export/docx';
+import { replacementNote } from './correction';
 import { onLetterhead } from '@/lib/export/letterhead';
 import { amountInWords } from '@/features/billing/amount-in-words';
 import { formatKM } from '@/features/billing/money';
@@ -34,6 +35,8 @@ export function invoiceParts(data: InvoicePdfData, onTemplate: boolean): string[
     parts.push(para(''));
   }
   parts.push(para(`${isCreditNote ? 'KNJIŽNO ODOBRENJE br.' : 'RAČUN br.'} ${invoice.number}`, { bold: true, size: 16 }));
+  const replaces = replacementNote(invoice);
+  if (replaces) parts.push(para(replaces, { bold: true, size: 10 }));
   if (isCreditNote && data.original) parts.push(para(`Za račun ${data.original.number} od ${formatDate(data.original.issueDate)} · razlog: ${invoice.reason}`, { size: 10 }));
   parts.push(
     table(

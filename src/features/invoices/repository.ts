@@ -90,6 +90,27 @@ export function issueCreditNote(draft: CreditNoteDraftPayload): Promise<Result<I
   return call('issue_credit_note', IssuedCreditNoteSchema, { draft: parsed.data });
 }
 
+const IssuedCorrectionSchema = z.object({ creditNoteNumber: z.string(), invoiceNumber: z.string(), transferred: z.number().int().nonnegative() });
+export type IssuedCorrection = z.infer<typeof IssuedCorrectionSchema>;
+
+/**
+ * „Ispravi fakturu“ (specs/correct-invoice): the credit note for the original and the corrected invoice, in one
+ * transaction; with `transferPayments` the money paid on the original is applied to the corrected invoice (P3).
+ */
+export function correctInvoice(input: {
+  originalId: string;
+  reason: string;
+  creditNoteId: string;
+  invoice: InvoiceDraftPayload;
+  transferPayments: boolean;
+  /** „Preračunaj po cjenovniku“ was used: the price-list lines are taken as computed (P1). */
+  repriced: boolean;
+}): Promise<Result<IssuedCorrection>> {
+  const parsed = InvoiceDraftSchema.safeParse(input.invoice);
+  if (!parsed.success) return Promise.resolve({ success: false, error: parsed.error.issues[0]?.message ?? 'neispravni podaci', code: 'VALIDATION' });
+  return call('correct_invoice', IssuedCorrectionSchema, { draft: { ...input, invoice: parsed.data } });
+}
+
 /** Reverse a wrongly booked payment by a counter-entry (S4). */
 export function reversePayment(input: z.input<typeof PaymentReversalSchema>): Promise<Result<null>> {
   const parsed = PaymentReversalSchema.safeParse(input);
