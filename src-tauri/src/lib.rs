@@ -19,6 +19,8 @@ mod migrations;
 mod prepayments;
 mod repository;
 mod rules;
+#[cfg(test)]
+mod stress_tests;
 mod store;
 
 use tauri::Manager;
