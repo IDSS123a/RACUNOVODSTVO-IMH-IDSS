@@ -712,6 +712,14 @@ pub fn record_payment(tx: &Transaction, payment: &Payment) -> AppResult<()> {
     if payment.amount > MAX_AMOUNT {
         return Err(AppError::Validation("iznos uplate je veći od 100.000,00 KM — provjerite iznos".into()));
     }
+    // the same date rule as the payment form and a payment without an invoice (stress test 2026-11-29: only the form checked it)
+    crate::credit_notes::valid_date(&payment.paid_on)?;
+    if payment.paid_on.as_str() > &now()[0..10] {
+        return Err(AppError::Validation("datum uplate ne može biti u budućnosti".into()));
+    }
+    if payment.payer_name.trim().is_empty() {
+        return Err(AppError::Validation("upišite ko je uplatio".into()));
+    }
     tx.execute(
         "INSERT INTO payments(id, invoice_id, paid_on, amount, payer_name, reference, note, created_at, payer_relation)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -877,7 +885,7 @@ mod tests {
         limit.total = MAX_AMOUNT;
         assert!(issue_invoice(&tx, &limit).is_ok());
         let pay = |id: &str, amount: i64| Payment {
-            id: id.into(), invoice_id: "m-limit".into(), paid_on: "2027-09-02".into(), amount, payer_name: "Majka".into(),
+            id: id.into(), invoice_id: "m-limit".into(), paid_on: "2026-09-02".into(), amount, payer_name: "Majka".into(),
             payer_relation: String::new(), reference: String::new(), note: String::new(), reversed_on: None, reversal_reason: None,
         };
         assert!(record_payment(&tx, &pay("p1", MAX_AMOUNT + 1)).is_err());

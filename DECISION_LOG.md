@@ -1419,3 +1419,38 @@ All split addresses are canonical.
 **Addendum to DL-P044 (2026-11-29, the Director's „Provjeri“ on the demo family's card):** the data on a copy of the database is consistent.
 - IDSS-590/26 is cancelled in full by IDSS-KO-037/26 and replaced by IDSS-593/26, and the tuition instalment 4 moved to it. IDSS-572/26 is cancelled by IDSS-KO-038/26 and replaced by IDSS-594/26.
 - The family card list now also shows „→ zamijenjena fakturom …“ on the old invoice and „ispravka fakture …“ on the new one.
+
+## DL-P046 — Pre-production stress test
+
+**Source:** Director, 2026-11-29: „Prije produkcije izvrši brutal stress-test: sigurnost, hakerski napadi, semantika, sintaksa, logika. Provjeri da li je sve harmonizirano horizontalno, vertikalno i po dubini kroz cijeli sistem“; and „Provjeri da li je korisničko uputstvo ažurirano“.
+
+**Checked and found right:**
+- **Gates:** tsc (0 errors), eslint (0 warnings), Vitest 411/411, cargo test 93/93, clippy clean, build.
+- **Attack surface:**
+  - CSP: `default-src 'self'`, no remote scripts, no `unsafe-eval`. Capabilities are only `core:default`, `dialog:allow-open` and `dialog:allow-save`.
+  - No `dangerouslySetInnerHTML`, `eval` or `new Function` in the app code.
+  - All SQL takes user input only as bound parameters; dynamic SQL is built from constants.
+  - Files: `save_document` accepts only .pdf/.zip/.xlsx/.docx/.csv into an existing folder. Mail-draft names are checked against a whitelist, and the drafts are removed after an hour. The xlsm is read for cell values only (macros never run).
+  - Backups: AES-256-GCM with a fresh nonce per write. A tampered or foreign backup is refused.
+- **Logic, the new stress test** (`src-tauri/src/stress_tests.rs`): random invoices, payments, credit notes, payment reversals, corrections and prepayments, valid and invalid. After every step:
+  - the net of an invoice is between 0 and its total, and it is CANCELLED exactly when the net is 0;
+  - no line is credited beyond its amount;
+  - numbers are unique and gap-free per series;
+  - nothing paid is negative;
+  - every child's ledger card equals the sums from the raw tables;
+  - a refused operation leaves the whole database byte-for-byte unchanged.
+
+  The full run (12 × 400 = 4,800 operations) passed. `cargo test` runs a shorter one; `STRESS_SEEDS=12 STRESS_STEPS=400 cargo test stress` runs the full one.
+- **Harmonisation (horizontal):** the same enums in TS, Rust and the database CHECKs (kinds, statuses, programs, roles). The same 100.000 KM limit in TS and Rust. Address rules share one set of examples.
+
+**Found and fixed:** `record_payment` (backend) did not check the payment date. The form refused a future date, and a payment without an invoice was refused in the backend too, but an ordinary payment sent around the form was not. It now refuses an invalid date, a future date and an empty payer.
+
+**Dependencies (npm audit), not changed (M-12; the Director decides):**
+- fflate 0.8.2: a malformed ZIP64 can loop forever. It is used only on the app's own letterhead template. The fix is a patch to 0.8.3.
+- zod 3.x: memory exhaustion on oversized collections. The input comes only from the app's own backend. The fix needs zod 4, a major change.
+- vite and vitest: development tools only, not in the installed app.
+- `cargo audit` is not installed. A Rust dependency audit needs the Director's approval to download the tool.
+
+**User guides:**
+- „Uputstvo za rad“: a new lesson, „Početak rada: uvoz iz starog Excela“.
+- `docs/UPUTSTVO-ZA-INSTALACIJU.md`: the outdated „Računi → Izvoz i slanje“ is replaced by the guided step D „Pošalji Office Manageru“. Added: the completion after import („Za provjeru“, „Dopuna podataka o djeci“), the backup reminder and the Windows screen lock (G6).

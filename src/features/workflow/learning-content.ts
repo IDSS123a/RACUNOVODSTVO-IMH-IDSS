@@ -32,6 +32,17 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
     ],
   },
   {
+    id: 'import',
+    title: 'Početak rada: uvoz iz starog Excela',
+    summary: 'Uvoz posljednjeg stanja iz xlsm dokumenta, pa provjera i dopuna podataka prije prvog fakturisanja.',
+    steps: [
+      { text: '„Postavke“ → „Uvoz iz starog rješenja (Excel)“ → „Odaberi Excel dokument…“. Aplikacija prvo pokaže šta će uvesti i „Računi koji se NEĆE uvesti“, a tek onda uvozi na dugme „Uvezi“. Uvoz se može ponoviti s novijim dokumentom — ništa se ne duplira.', labels: ['Postavke', 'Uvoz iz starog rješenja (Excel)', 'Odaberi Excel dokument…', 'Računi koji se NEĆE uvesti', 'Uvezi'] },
+      { text: '„Sačuvaj izvještaj za knjigovođu (Excel)“ sprema spisak svih nelogičnosti iz starog dokumenta.', labels: ['Sačuvaj izvještaj za knjigovođu (Excel)'] },
+      { text: 'Nakon uvoza: „Za provjeru“ (gornja traka) — nalazi uvoza i „Porodice s nepotpunom adresom“. U tabeli adresa upišite poštanski broj i mjesto ili kliknite „71000 Sarajevo“, pa „Spremi“.', labels: ['Za provjeru', 'Porodice s nepotpunom adresom', '71000 Sarajevo', 'Spremi'] },
+      { text: 'Prije prvog fakturisanja: „Porodice i djeca“ → „Dopuna podataka o djeci“ — za svako uvezeno dijete datum rođenja i upis u program.', labels: ['Porodice i djeca', 'Dopuna podataka o djeci'] },
+    ],
+  },
+  {
     id: 'monthly',
     title: 'Mjesečno fakturisanje',
     summary: 'Fakture po cjenovniku za sljedeći mjesec, od provjere spiska do praćenja naplate.',
