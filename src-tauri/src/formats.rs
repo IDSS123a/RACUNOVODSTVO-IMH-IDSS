@@ -217,6 +217,35 @@ pub fn split_address(value: &str) -> AddressParts {
     AddressParts { street: head.into(), postal_code: code.into(), place: place.into(), country: HOME_COUNTRY.into() }
 }
 
+/// The default place of an imported family whose address has none (Director, 2026-12-03).
+pub const DEFAULT_POSTAL_CODE: &str = "71000";
+pub const DEFAULT_PLACE: &str = "Sarajevo";
+pub const UNKNOWN_STREET: &str = "Nepoznato bb";
+
+/// The address of a family imported from the old workbook (Director, 2026-12-03: „gdje god u xlsm nije stavljena
+/// adresa, ili je adresa neispravna, pisaće se Nepoznato bb, 71000 Sarajevo“, so nothing has to be entered by hand):
+/// - a whole address („Buka 13, 71000 Sarajevo“) is split as migration 018 does;
+/// - a street with a house number or „bb“ but no place keeps the street and gets „71000 Sarajevo“ (the Director's
+///   choice: the street is not lost);
+/// - anything else (empty, no house number, symbols) becomes „Nepoznato bb, 71000 Sarajevo“.
+pub fn import_address(value: &str) -> AddressParts {
+    let split = split_address(value);
+    if is_address_complete(&split) {
+        return split;
+    }
+    let text = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    // the part before a comma, when the rest is not a postal code and place („Buka 13, Sarajevo“)
+    let street = text.split(',').next().unwrap_or("").trim();
+    let mut chars = street.chars();
+    let street = match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    };
+    let street = street.split(' ').map(|w| if w.eq_ignore_ascii_case("bb") { "bb" } else { w }).collect::<Vec<_>>().join(" ");
+    let street = if is_canonical_street(&street) { street } else { UNKNOWN_STREET.to_string() };
+    AddressParts { street, postal_code: DEFAULT_POSTAL_CODE.into(), place: DEFAULT_PLACE.into(), country: HOME_COUNTRY.into() }
+}
+
 #[cfg(test)]
 pub(crate) fn address_cases() -> serde_json::Value {
     serde_json::from_str(include_str!("../../src/lib/validation/address-cases.json")).unwrap()
@@ -239,6 +268,28 @@ mod tests {
             assert_eq!(parts.street, case["street"].as_str().unwrap(), "{case}");
             assert_eq!(parts.postal_code, case["postalCode"].as_str().unwrap(), "{case}");
             assert_eq!(parts.place, case["place"].as_str().unwrap(), "{case}");
+        }
+    }
+
+    /// Director, 2026-12-03: the import never leaves an address to be completed by hand.
+    #[test]
+    fn imported_addresses_get_a_default_place_or_unknown_street() {
+        for (input, line) in [
+            ("Buka 13, 71000 Sarajevo", "Buka 13, 71000 Sarajevo"),
+            ("Put života bb, 88000 Mostar, BiH", "Put života bb, 88000 Mostar"),
+            ("Buka 13", "Buka 13, 71000 Sarajevo"),
+            ("  buka   13 ", "Buka 13, 71000 Sarajevo"),
+            ("Put života BB", "Put života bb, 71000 Sarajevo"),
+            ("Ulica Demo 1, Sarajevo", "Ulica Demo 1, 71000 Sarajevo"),
+            ("Sarajevo", "Nepoznato bb, 71000 Sarajevo"),
+            ("", "Nepoznato bb, 71000 Sarajevo"),
+            ("   ", "Nepoznato bb, 71000 Sarajevo"),
+            ("Ulica <b>12</b>", "Nepoznato bb, 71000 Sarajevo"),
+            ("Demo ulica 2, 10000 Zagreb, Hrvatska", "Demo ulica 2, 71000 Sarajevo"),
+        ] {
+            let parts = import_address(input);
+            assert!(is_canonical_address(&parts), "{input}: {parts:?}");
+            assert_eq!(address_line(&parts), line, "{input}");
         }
     }
 

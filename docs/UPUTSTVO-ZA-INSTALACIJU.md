@@ -19,7 +19,8 @@ Aplikacija se instalira **samo na računar finansijsko-administrativnog menadže
 
 ## 3. Prije prvog računa (jednom)
 0. **Postavke → Uvoz iz starog rješenja (Excel):** odaberite najnoviji dokument `Faktura_IDSS_&_IMH_<godina>.xlsm`. Aplikacija prvo pokaže koliko računa, porodica i djece će uvesti, upozorenja i od kojeg broja nastavlja nova numeracija. Tek tada kliknite **Uvezi**. Nakon uvoza:
-   - **Za provjeru** (gornja traka): riješite nalaze uvoza i u tabeli **„Porodice s nepotpunom adresom“** dopunite poštanski broj i mjesto (dugme **„71000 Sarajevo“**, pa **„Spremi“**);
+   - adrese se popune same: ulica bez mjesta dobija „71000 Sarajevo“, a gdje adrese nema ili nije ispravna piše „Nepoznato bb, 71000 Sarajevo“; po potrebi se kasnije mijenjaju u **„Uredi porodicu“**;
+   - **Za provjeru** (gornja traka): riješite nalaze uvoza;
    - **Porodice i djeca → Dopuna podataka o djeci:** svakom uvezenom djetetu upišite datum rođenja i upis u program (na kartici porodice takvo dijete ima oznaku „Dopuniti podatke (uvoz)“).
 1. **Postavke → Ustanove (IMH i IDSS):** provjerite podatke iz memoranduma i bankovni račun. U polje **„Napomena na računu“** unesite tačan tekst koji ustanova želi na računu (npr. PDV napomena), ako ga treba.
 2. **Postavke → Pravila naplate — odluke Školskog odbora IDSS:** za školsku godinu unesite broj i datum odluke, rok posljednje rate (ako je odlučen) i mjesece naplate doručka.

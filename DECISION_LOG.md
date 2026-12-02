@@ -1454,3 +1454,19 @@ All split addresses are canonical.
 **User guides:**
 - „Uputstvo za rad“: a new lesson, „Početak rada: uvoz iz starog Excela“.
 - `docs/UPUTSTVO-ZA-INSTALACIJU.md`: the outdated „Računi → Izvoz i slanje“ is replaced by the guided step D „Pošalji Office Manageru“. Added: the completion after import („Za provjeru“, „Dopuna podataka o djeci“), the backup reminder and the Windows screen lock (G6).
+
+## DL-P047 — Imported addresses are completed automatically
+
+**Source:** Director, 2026-12-03:
+- „Prilikom uvoza iz xlsm potrebno je riješiti sve sporedne podatke kao što su adrese porodica. Gdje god u xlsm nije stavljena adresa, ili je adresa neispravna pisaće se Nepoznato bb, 71000, Sarajevo“;
+- for a street without a place: „Zadrži ulicu + 71000 Sarajevo“;
+- „Operater može naknadno, po potrebi, izmijeniti ili dodati adrese.“
+
+**Decision** (`formats::import_address`, used by `legacy::import` for every new family):
+- A whole address („…, 71000 Mjesto“) is split as migration 018 does.
+- A street with a house number or „bb“ but no place keeps the street and gets „71000 Sarajevo“. A trailing place after a comma („Buka 13, Sarajevo“) is dropped.
+- Empty, no house number, or symbols: „Nepoznato bb, 71000 Sarajevo“.
+- So no imported family is listed in „Porodice s nepotpunom adresom“. The operator changes an address later in „Uredi porodicu“.
+- This supersedes the manual completion after an import (DL-P043). The table stays for addresses that are incomplete for any other reason.
+
+**Verified:** cargo test 94/94. The new test covers 11 inputs, and each result is a canonical address.
