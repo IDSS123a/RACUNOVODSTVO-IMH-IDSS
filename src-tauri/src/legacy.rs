@@ -242,7 +242,17 @@ fn insert_payment(tx: &Transaction, invoice_id: &str, p: &PlanPayment) -> AppRes
 /// Write the plan in one transaction. Totals are re-checked against the lines (defence in depth).
 pub fn import(tx: &Transaction, plan: &ImportPlan) -> AppResult<ImportResult> {
     for f in &plan.families {
-        save_family(tx, &f.family, &f.guardians)?;
+        // every imported family gets a complete address (Director, 2026-12-03): nothing to complete by hand
+        let parts = crate::formats::import_address(&f.family.address);
+        let family = Family {
+            address: crate::formats::address_line(&parts),
+            street: parts.street,
+            postal_code: parts.postal_code,
+            place: parts.place,
+            country: parts.country,
+            ..f.family.clone()
+        };
+        save_family(tx, &family, &f.guardians)?;
         tx.execute("UPDATE families SET legacy_key = ?1 WHERE id = ?2", params![f.legacy_key, f.family.id])?;
     }
     for c in &plan.children {

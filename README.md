@@ -79,7 +79,8 @@ Detaljno, s prvim pokretanjem i ključem za oporavak: **[docs/UPUTSTVO-ZA-INSTAL
 5. Po želji: **„Sačuvaj izvještaj za knjigovođu (Excel)“**.
 6. Kliknite **„Uvezi“**. Na kraju piše „Uvoz je završen“, s brojevima i novom numeracijom.
 7. Poslije uvoza:
-   - **Za provjeru** (gornja traka, s brojem): riješite nalaze uvoza. U tabeli **„Porodice s nepotpunom adresom“** dopunite poštanski broj i mjesto (dugme **„71000 Sarajevo“**, pa **„Spremi“** u svakom redu).
+   - **Adrese se popune same** (odluka Direktora, 03.12.2026): ulica bez mjesta dobija „71000 Sarajevo“ (npr. „Buka 13, 71000 Sarajevo“), a gdje adrese nema ili nije ispravna piše **„Nepoznato bb, 71000 Sarajevo“**. Operater adresu kasnije po potrebi mijenja na kartici porodice: **„Uredi porodicu“**.
+   - **Za provjeru** (gornja traka, s brojem): riješite nalaze uvoza.
    - **Porodice i djeca → „Dopuna podataka o djeci“**: svakom uvezenom djetetu upišite datum rođenja i upis u program. Bez toga mjesečno fakturisanje ne zna koga i koliko fakturisati.
 8. Uvoz se može ponoviti s novijim dokumentom: ništa se ne duplira, a dolaze samo nove stvari.
 

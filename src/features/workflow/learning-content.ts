@@ -38,7 +38,8 @@ export const LEARNING_LESSONS: ReadonlyArray<LearningLesson> = [
     steps: [
       { text: '„Postavke“ → „Uvoz iz starog rješenja (Excel)“ → „Odaberi Excel dokument…“. Aplikacija prvo pokaže šta će uvesti i „Računi koji se NEĆE uvesti“, a tek onda uvozi na dugme „Uvezi“. Uvoz se može ponoviti s novijim dokumentom — ništa se ne duplira.', labels: ['Postavke', 'Uvoz iz starog rješenja (Excel)', 'Odaberi Excel dokument…', 'Računi koji se NEĆE uvesti', 'Uvezi'] },
       { text: '„Sačuvaj izvještaj za knjigovođu (Excel)“ sprema spisak svih nelogičnosti iz starog dokumenta.', labels: ['Sačuvaj izvještaj za knjigovođu (Excel)'] },
-      { text: 'Nakon uvoza: „Za provjeru“ (gornja traka) — nalazi uvoza i „Porodice s nepotpunom adresom“. U tabeli adresa upišite poštanski broj i mjesto ili kliknite „71000 Sarajevo“, pa „Spremi“.', labels: ['Za provjeru', 'Porodice s nepotpunom adresom', '71000 Sarajevo', 'Spremi'] },
+      { text: 'Adrese se pri uvozu popune same: ulica bez mjesta dobija 71000 Sarajevo, a gdje adrese nema ili nije ispravna piše: Nepoznato bb, 71000 Sarajevo. Adresu kasnije po potrebi promijenite na kartici porodice: „Uredi porodicu“.', labels: ['Uredi porodicu'] },
+      { text: 'Nakon uvoza: „Za provjeru“ (gornja traka) — nalazi uvoza koje treba riješiti.', labels: ['Za provjeru'] },
       { text: 'Prije prvog fakturisanja: „Porodice i djeca“ → „Dopuna podataka o djeci“ — za svako uvezeno dijete datum rođenja i upis u program.', labels: ['Porodice i djeca', 'Dopuna podataka o djeci'] },
     ],
   },
